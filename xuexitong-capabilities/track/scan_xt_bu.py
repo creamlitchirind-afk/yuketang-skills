@@ -4,7 +4,7 @@
 四模式：
   health     登录态 + 课程入口 + 课程卡片自检
   discover   课程清单 -> xt_state.json['courses']
-  scan       每门课：章节任务点进度 + 作业清单（标题/状态）
+  scan       每门课：学习记录任务点 + 作业清单 + 资料当前目录
   scores     每门课：学习记录（任务点、排名、积分、签到出勤、作业计数）
 
 调用（在 bu cell 内，单块 < 2 分钟）：
@@ -55,6 +55,17 @@ JS_WORK = ("(function(){var rows=[];document.querySelectorAll('li[onclick*=goTas
            "rows.push({t:t,s:st});});"
            "var b=document.querySelector('.work-progress-box');"
            "var pr=b?b.innerText.replace(/\\s+/g,' '):'';return {pr:pr,rows:rows};})()")
+
+JS_MATERIALS = ("(function(){var rows=[];document.querySelectorAll('ul.dataBody_td').forEach(function(row){"
+                "var el=row.querySelector('li.dataBody_name_stu');"
+                "var nm=((el&&el.innerText)||'').trim().split('\\n')[0];"
+                "var full=(row.innerText||'').trim().replace(/\\s+/g,' ');"
+                "var a=row.querySelector('a[href*=\"downloadData\"]');var dataId='';"
+                "try{dataId=a?new URL(a.href).searchParams.get('dataId')||'':'';}catch(e){}"
+                "var ce=row.querySelector('[onclick]');var oc=ce?ce.getAttribute('onclick')||'':'';"
+                "var size=(full.match(/(\\d+(?:\\.\\d+)?\\s?(?:KB|MB|GB))/i)||[])[1]||'';"
+                "if(nm)rows.push({name:nm,size:size,dataId:dataId,folder:!a&&/toOpen|toCourseware/.test(oc)});"
+                "});return {rows:rows};})()")
 
 JS_TEXT3K = "((document.body&&document.body.innerText)||'').slice(0,3000)"
 JS_TEXT4K = "((document.body&&document.body.innerText)||'').slice(0,4000)"
@@ -160,6 +171,14 @@ def _work_of(src):
     return {"progress": (data.get("pr") or "").strip(), "rows": rows, "unsub": unsub}
 
 
+def _materials_of(src):
+    """只读资料当前目录；不递归进文件夹，不保存带会话参数的下载链接。"""
+    _nav(src, 3.5)
+    data = BU.js(JS_MATERIALS) or {}
+    rows = [r for r in (data.get("rows") or []) if r.get("name")]
+    return {"rows": rows, "scope": "current-directory"}
+
+
 def _course_base(c):
     _nav("https://mooc1.chaoxing.com/visit/stucoursemiddle?courseid=%s&clazzid=%s&cpi=%s&ismooc2=1&v=2"
          % (c["courseid"], c["clazzid"], c["cpi"]), 3.5)
@@ -210,6 +229,9 @@ def mode_scan(start, end):
             zy = _tab_src(base, 8, "frame_content-zy")
             if zy:
                 rec["work"] = _work_of(zy)
+            zl = _tab_src(base, 3, "frame_content-zl")
+            if zl:
+                rec["materials"] = _materials_of(zl)
             cj = _tab_src(base, 6, "frame_content-cj", 4)
             if cj:
                 _nav(cj, 4)
@@ -220,7 +242,8 @@ def mode_scan(start, end):
             okn += 1
             tk = "t%s/%s" % tuple(study["task"]) if rec.get("study", {}).get("task") else "t?"
             wk = "w%s" % ((rec.get("work") or {}).get("progress") or "?")
-            parts.append("%s:%s,%s" % (cid, tk, wk))
+            mt = "m%d" % len((rec.get("materials") or {}).get("rows") or [])
+            parts.append("%s:%s,%s,%s" % (cid, tk, wk, mt))
         except Exception as e:
             parts.append("%s:ERR(%s)" % (cid, type(e).__name__))
     _save(st)

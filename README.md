@@ -27,7 +27,7 @@
 | [`yuketang-web-reverse`](yuketang-web-reverse/SKILL.md) | 学生端网页与接口结构拆解：课程清单接口、单门课程未完成扫描、课件逐页阅读推进（PageDown 翻页、每页停留计页、**内嵌选择题作答**）、课堂报告取题、课件打印导出、**客观题选择与提交（作业逐题提交 / PPT 内嵌单选题真实点击法 / 云浏览器下的拖拽翻页与阅读计时）**；含运行环境与故障排查（远控禁切虚拟桌面、PIP 切换失败、DEVICE_OFFLINE 等） |
 | [`yuketang-homework-auto-fill`](yuketang-homework-auto-fill/SKILL.md) | 主观题作业自动填写：定位 UEditor → 官方 API 写入 → 读回校验 → **不提交**，把纯文本答案交给用户自行提交 |
 | [`yuketang-unfinished-watch`](yuketang-unfinished-watch/SKILL.md) | 未完成待办巡检与汇报：每轮自动发现全部课程、按课程名归并同名班次报「N 门课（M 个班次）」、只读扫描未完成、剔除已超时/已截止/未签到/上课中等不可做项、与基线比对新增、可选 Qmsg 推送，按“分课分节”版式汇报，全无待办时改报成绩构成 |
-| [`xuexitong-capabilities`](xuexitong-capabilities/SKILL.md) | 学习通（超星）网页版只读能力台：登录检查、课程清单、资料清单与 dataId 下载、章节任务点、作业/考试清单、学习记录与出勤、自测/错题集、PPT→PDF，以及云浏览器 `bu` 下的两段式巡检脚本；默认不提交、不签到、不改分 |
+| [`xuexitong-capabilities`](xuexitong-capabilities/SKILL.md) | 学习通（超星）网页版只读能力台：登录检查、课程清单、资料清单与 dataId 下载、章节任务点、作业/考试清单、学习记录与逐次积分、AI实践元数据、自测/非空错题集、PPT→PDF，以及课程/资料/作业/任务点增量巡检；默认不提交、不签到、不改分 |
 
 ## 目录结构
 
@@ -53,7 +53,7 @@ yuketang-unfinished-watch/
 └── SKILL.md                            # 未完成巡检、归并课程数、基线比对与汇报版式
 xuexitong-capabilities/
 ├── SKILL.md                            # 学习通只读能力台入口
-├── capabilities-menu.md                # 15 项菜单与路由
+├── capabilities-menu.md                # 16 项菜单与路由
 ├── capabilities-panel.html             # 离线可搜索面板
 ├── references/
 │   ├── chaoxing-web-structure-20261123.md  # 登录、tab、iframe、dataId、各页结构

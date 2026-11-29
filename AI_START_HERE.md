@@ -14,7 +14,7 @@
 - 它提供页面结构、接口、操作流程、验证方法和已知坑；实际执行需要宿主提供浏览器工具和已登录的对应平台账号。
 - 本仓库**不包含**账号、Cookie、Token 或任何人的课程数据。
 - 默认**只读**。只有用户当轮明确点名“完成/提交某项任务”时，才按对应 reference 做写操作。
-- 如果用户要的是雨课堂完整 18 项能力菜单，那属于 `yuketang-capabilities` 能力台；如果用户要的是学习通 15 项菜单，读 `xuexitong-capabilities/capabilities-menu.md`。本仓库负责具体执行细节；没有对应能力台时，按本文件的“最小任务路由”直接做。
+- 如果用户要的是雨课堂完整 18 项能力菜单，那属于 `yuketang-capabilities` 能力台；如果用户要的是学习通 16 项菜单，读 `xuexitong-capabilities/capabilities-menu.md`。本仓库负责具体执行细节；没有对应能力台时，按本文件的“最小任务路由”直接做。
 
 ## 1. 拉取后的读取顺序
 
@@ -51,7 +51,7 @@ git log -1 --oneline
 | 运行环境、远控、PIP、DEVICE_OFFLINE | `references/automation-environment-and-pitfalls.md` | 先排查环境，不要反复重试同一调用 |
 | 全量课程提取、成绩单口径、查重 | `docs/course-extraction.md` | 按文档的分区、类型矩阵和“未批改 ≠ 0 分”顺序读 |
 | 未完成巡检 / 定时汇报 / 课程数归并 | `yuketang-unfinished-watch/SKILL.md` | 先归并「N 门课（M 个班次）」，只报可做项；全无待办改报成绩构成 |
-| 学习通课程/资料/作业/学习记录/自测 | `xuexitong-capabilities/SKILL.md` + `xuexitong-capabilities/capabilities-menu.md` | 先扫码登录；跨域 iframe 把 `src` 当顶层 URL 打开；作业无截止时间，未交项只能列出 |
+| 学习通课程/资料/作业/学习记录/积分/AI实践/自测 | `xuexitong-capabilities/SKILL.md` + `xuexitong-capabilities/capabilities-menu.md` | 先扫码登录；跨域 iframe 把 `src` 当顶层 URL 打开；作业无截止时间，未交项只能列出 |
 | 学习通定时巡检 / 增量台账 | `xuexitong-capabilities/track/README.md` | 先设 `XT_WATCH_DIR`；`scan_xt_bu.py` 分段跑，`report_xt.py --final` 汇总 |
 | 学习通页面结构 / iframe / dataId | `xuexitong-capabilities/references/chaoxing-web-structure-20261123.md` | 课程 tab 用 `pageHeader`；资料下载依赖登录 cookie |
 | 影刀/RPA 环境与 JS | `references/rpa-tech-notes.md` | 注意 `execute_javascript` 的返回值和限流 |

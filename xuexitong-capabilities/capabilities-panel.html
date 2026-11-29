@@ -38,13 +38,13 @@ input:focus{border-color:var(--accent)}
       <h1>学习通能力台</h1>
       <div class="sub">课程 · 资料 · 章节 · 作业 · 考试 · 学习记录｜只读，不提交作业、不签到、不改分</div>
     </div>
-    <div class="badge">15 项 · 4 组 · 2026-11-23 首版</div>
+    <div class="badge">16 项 · 4 组 · 2026-11-30 更新</div>
   </div>
 
   <div class="stats">
-    <div class="stat"><b id="s1">15</b><span>能力总数</span></div>
-    <div class="stat"><b id="s2">12</b><span>已实测可用</span></div>
-    <div class="stat"><b id="s3">3</b><span>待验证</span></div>
+    <div class="stat"><b id="s1">16</b><span>能力总数</span></div>
+    <div class="stat"><b id="s2">15</b><span>标记可用</span></div>
+    <div class="stat"><b id="s3">1</b><span>待验证</span></div>
     <div class="stat"><b id="s4">0</b><span>写操作</span></div>
   </div>
 
@@ -52,7 +52,7 @@ input:focus{border-color:var(--accent)}
   <div class="grid" id="grid"></div>
 
   <div class="note">
-    入口：<b>调用我的学习通能力</b>。数据底座为云浏览器 <b>bu</b>；作业与学习记录 iframe 跨域时，先把 iframe 的 src 当顶层 URL 打开。同名课程按 clazzid 区分，具体班次数随账号变化。
+    入口：<b>调用我的学习通能力</b>。浏览器片段已在云浏览器 <b>bu</b> 与内置浏览器 <b>bib</b> 分别验证；作业与学习记录 iframe 跨域时，先把 iframe 的 src 当顶层 URL 打开。同名课程按 clazzid 区分，具体班次数随账号变化。
   </div>
 </div>
 <script>
@@ -63,15 +63,16 @@ const DATA = [
   {code:"A4",cat:"A 资料与课件",name:"PPT/PDF 转 PDF",desc:"PPT/PDF 课件转 PDF，保留页序与文件名",status:"ok",route:"scripts/convert-ppt-to-pdf.ps1"},
   {code:"A5",cat:"A 资料与课件",name:"章节任务点",desc:"章 / 节 / 任务点层级与“已完成 x/y”",status:"ok",route:"scripts/chapter-list.js"},
   {code:"B1",cat:"B 作业与考试",name:"作业清单",desc:"标题 / 状态 / workId / answerId，识别未交与待批阅",status:"ok",route:"scripts/homework-list.js"},
-  {code:"B2",cat:"B 作业与考试",name:"考试清单",desc:"考试标题 / 状态 / 时间；单课程已验证“暂无考试”场景，其余课程待逐课核验",status:"ok",route:"scripts/exam-list.js"},
+  {code:"B2",cat:"B 作业与考试",name:"考试清单",desc:"多课程空页与非空列表已验证；标题 / 状态 / 时间 / 客户端限制",status:"ok",route:"scripts/exam-list.js"},
   {code:"B3",cat:"B 作业与考试",name:"学习记录 / 出勤",desc:"任务点、排名、积分、签到、出勤率与学习任务",status:"ok",route:"scripts/study-record.js"},
-  {code:"B4",cat:"B 作业与考试",name:"成绩 / 积分明细",desc:"课程积分、作业得分、测验得分的可读明细",status:"warn",route:"待查积分详情"},
-  {code:"C1",cat:"C 题库与自测",name:"错题集",desc:"错题列表与题目详情，只读，不提交答案",status:"warn",route:"scripts/wrong-questions.js"},
+  {code:"B4",cat:"B 作业与考试",name:"成绩 / 积分明细",desc:"课程总积分、分类汇总、逐次积分记录；作业/测验逐项成绩待补",status:"warn",route:"scripts/score-detail.js"},
+  {code:"B5",cat:"B 作业与考试",name:"AI实践采集",desc:"任务活动清单与 AI实践元数据、上传区、代码框状态；不返回作答正文",status:"ok",route:"activity-list.js + ai-practice-detail.js"},
+  {code:"C1",cat:"C 题库与自测",name:"错题集",desc:"空页与非空页均已实测；题目、选项、我的答案、正确答案与解析",status:"ok",route:"scripts/wrong-questions.js"},
   {code:"C2",cat:"C 题库与自测",name:"自测 / 测验",desc:"自测记录、章节测验与题目数量",status:"ok",route:"scripts/self-test-list.js"},
   {code:"D1",cat:"D 运维与情报",name:"登录检查 / 二维码",desc:"扫码登录、登录态检查、二维码发送与用户接管",status:"ok",route:"#quickCode + 用户接管"},
   {code:"D2",cat:"D 运维与情报",name:"课程结构查询",desc:"tab / pageHeader / iframe 拓扑 / 资料 dataId 定位",status:"ok",route:"references/chaoxing-web-structure"},
   {code:"D3",cat:"D 运维与情报",name:"全量课程台账",desc:"当前账号全部课程卡片与班次的稳定台账（运行时生成）",status:"ok",route:"data/course-list"},
-  {code:"D4",cat:"D 运维与情报",name:"增量快照 / 对比",desc:"与上次快照对比课程、资料、作业的新增与状态变化",status:"warn",route:"待实现 diff"}
+  {code:"D4",cat:"D 运维与情报",name:"增量快照 / 对比",desc:"课程、资料、作业、任务点 diff；本地三轮联调通过，bu 导航外壳待复跑",status:"ok",route:"track/report_xt.py"}
 ];
 const grid = document.getElementById('grid');
 const q = document.getElementById('q');

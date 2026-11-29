@@ -84,7 +84,8 @@
 
 - 考试 tab `pageHeader=9`；iframe id `frame_content-ks`，src 指向 `mooc1.chaoxing.com/exam-ans/mooc2/exam/exam-list?...`，与父页跨域；把 src 当顶层 URL 打开后读。
 - 某门课程可能显示“暂无考试”；这是课程状态，不是抓取失败。
-- 其他课程若存在考试，按标题/状态/时间读取；未验证具体 DOM 前标记 ⚠。
+- 2026-11-30 已在多门课程补验空页与非空列表。非空行是 `li`，标题 `.right-content .overHidden2`，状态 `.right-content .status`，提示 `.span_tip`；部分行有 `.time`，没有时返回空字符串。
+- 已完成行的 `onclick="viewExamAnswer(...)"` 只是页面结构；`scripts/exam-list.js` 不读取该调用参数、不调用它、不进入考试。
 
 ## 7. 学习记录页
 
@@ -101,13 +102,21 @@
   - 讨论：发帖/回帖/获赞
   - 自测：次数/题目数量
 - 平台会给出“出勤率较低”等智能提醒；只记录，不替用户做判断。
+- 2026-11-30 补验“课程积分→详情”：应在课程原页的学习记录 iframe 中点击“详情”，会新开“学生积分详情”标签；独立把学习记录 src 当顶层打开后，该详情可能依赖原父页，不能只凭顶层点击无反应判断没有明细。
+- 学生积分详情页：总积分 `.top-info .right .num`；分类汇总 `.sign-in-count li`；逐次记录 `ul.records > li`。
+  - 时间取 `.colorShallow span`，活动类型取 `.colorDeep span`，积分从 `.colorDeep` 的“获得 N 分”文本解析。
+  - `scripts/score-detail.js` 不返回姓名、学号、头像或教师姓名，不点击活动、不触发导出。
+  - 已验证非空逐次积分；作业、测验、考试的逐项成绩不是同一页面，仍需对应非空页另行核验。
 
 ## 8. 错题集与自测
 
 - 错题集 `pageHeader=4`；iframe id `frame_content-ctj`，src：
   `https://mooc2-ans.chaoxing.com/mooc2-ans/wrongque/page?...&stuenc=<token>`
   - 空页文本：`选择题型 / 选择知识点 / 暂无错题`。
-  - 有题时的行结构尚未实测；脚本 `scripts/wrong-questions.js` 只在空页返回 `rows: []`，有题时先观察再扩。
+  - 2026-11-30 已补验多门课程的非空错题页：题卡 `.topic-list`，题号 `.topic-number`，题型 `.topic-title .colorShallow`，题干 `.topic-txt`。
+  - 选项 `.topic-option-list`；`option-correct` 标正确答案，`option-wrong` 标本人的错误选项。答案分别在 `.answer-my .option-txt`、`.answer-default .option-txt`，解析在 `.topic-analysis-txt`。
+  - 答案区的 `.element-invisible-hidden` 可能藏有分隔符或重复说明，读取前先移除，避免把不可见文本拼进答案。
+  - 已覆盖选择、填空、判断、计算、程序、简答、论述等题型；`scripts/wrong-questions.js` 不读取 `recordid`，不点“删除”。
 - 自测 `pageHeader=5`；iframe id `frame_content-zc`，src：
   `https://mooc1.chaoxing.com/mooc2/exam/exam-list?courseid=<...>&clazzid=<...>&cpi=<...>&type=1`
   - 列表项：`li`；标题 `.right-content .overHidden2`；题量 `.status`；点击 `goTest(...)`。
@@ -115,7 +124,23 @@
   - `scripts/self-test-list.js` 只读标题/题量，不进入答题。
 - 课程图谱 `pageHeader=12`、讨论 `pageHeader=2` 已确认入口；内容结构未验证。
 
-## 9. 已踩过的坑
+## 9. 任务活动与 AI实践（2026-11-30）
+
+- 任务 tab：`pageHeader=0`；iframe id：`frame_content-hd`，src 含 `/page/active/stuActiveList`。已实测与课程父页同源，可读 `contentDocument`。
+- 活动容器：`.bottomList`；分组标题：直接子级 `.status`；活动行：`li[activeid]`。
+  - 分组名取 `.status` 首个文本节点，数量取子级 `[aria-label]` 中的数字；`innerText` 会同时带“（N）”，不能直接当稳定分组名。
+  - 类型优先取 `.tag[aria-label]`；标题取 `.right-content p`；结束时间取 `.time`。
+  - “抽签”行可能没有类型 `aria-label`，但有 `.drawLots`，需要回退识别，不能归为未知。
+  - AI实践入口在行内 `[data-stuurl]`；脚本同时读取 `publishUuid`。其他活动类型可能没有该入口，不据此判抓取失败。
+- 数量校验要同时核对总条数和各分组条数；没有分组声明时返回 `matches_declared: null`，不能把空校验当作通过。
+- AI实践代码页：
+  - 标题 `.main-cenTop-info-tit` 或 `.student_left_tit`；任务要求优先 `.taskContent p`。
+  - 代码框存在 `.CodeMirror` 与 `textarea.program_textarea`；是否为空优先读 textarea 的值，否则拼接 `.CodeMirror-line`。
+  - 不要直接用整个 `.CodeMirror-code.innerText` 判断空代码：已实测空编辑器仍可能含行号“1”和零宽字符。
+- AI实践报告页：任务要求可能位于 `.main-cenTop-info-word p`，且不一定以“请”开头；上传区可由可见标题“上传作品”识别。
+- `scripts/ai-practice-detail.js` 只返回元数据、要求、上传区与代码框状态，`answer_content_returned` 固定为 `false`；不进入作答记录，不提交、不上传、不返回答案或代码正文。
+
+## 10. 已踩过的坑
 
 1. 学习通大量使用 iframe，且 iframe 可能跨域；不要直接对子 iframe 做 `contentDocument`。
 2. 作业、学习记录、章节、考试、自测的 iframe 都可能跨域；把 `src` 当顶层 URL 打开后再读，不要直接对子 iframe 做 `contentDocument`。
@@ -126,8 +151,11 @@
 7. 课程进度可能在卡片相邻块，抓课程卡片时不要假设 `div.course` 内含全部字段。
 8. 二维码 uuid 只用于当前登录会话，不写入公开台账。
 
-## 10. 实测边界
+## 11. 实测边界
 
 - 已实测单门课程的章节任务点、资料根目录、作业清单、学习记录、错题空页、自测列表；具体课程名与数字不写入公开文档。
 - 已实测另一门课程章节为空、资料“教师课件”暂无文件；说明不同课程挂载差异很大，空内容不一定是抓取失败。
-- 未验证：有错题时的行结构、逐项成绩/积分明细、全课程考试覆盖、增量 diff 脚本。
+- 2026-11-30 已在单门课程实测任务活动列表、AI实践代码页和报告页；分组声明数与 DOM 行数一致，类型无缺失，代码页空编辑器与报告页上传区均识别正确。其他课程与更多活动类型仍需按同一脚本复核。
+- 2026-11-30 已补验多门课程的非空考试与非空错题页，以及学生积分详情的逐次记录；空页也做了回归。
+- D4 本地三轮增量联调已通过，资料采集 JS 已在真实资料页验证；`bu` 自动导航外壳的新增资料全链路尚未复跑。
+- 未验证：作业、测验、考试的逐项成绩页。按既有忽略清单跳过指定课程，不声称全账号所有课程覆盖。
