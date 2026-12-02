@@ -1,0 +1,25 @@
+[project]
+name = "course-workbench"
+version = "0.1.0"
+description = "自用、单机、单活跃平台的课程工作台 P0 离线骨架"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "nicegui>=4.1.0,<5",
+]
+
+[tool.pytest.ini_options]
+main_file = "app.py"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=9.0",
+  "pytest-asyncio>=1.5",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"

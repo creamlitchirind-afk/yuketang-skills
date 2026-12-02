@@ -1,0 +1,191 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from nicegui import ui
+
+from core.config import PLATFORM_LABELS, Settings
+from core.db import Database
+from services.session import SessionManager
+from services.sync import SyncReport, SyncService
+from ui.courses import format_time, render_all_tasks, render_course_detail, render_course_list
+
+PLATFORM_ALIASES = {
+    "changjiang_yuketang": "演示学生（长江）",
+    "chaoxing": "演示学生（学习通）",
+}
+
+
+@dataclass
+class AppServices:
+    settings: Settings
+    db: Database
+    session: SessionManager
+    sync: SyncService
+
+
+class WorkbenchPage:
+    def __init__(self, services: AppServices) -> None:
+        self.services = services
+        self.platform = "changjiang_yuketang"
+        self.alias = PLATFORM_ALIASES[self.platform]
+        self.account_id: int | None = None
+        self.courses: list[dict] = []
+        self.selected: tuple[str, str] | None = None
+        self.last_report: SyncReport | None = None
+
+    def build(self) -> None:
+        self.services.session.switch(self.platform, "demo-student", self.alias)
+        self._load()
+
+        with ui.header().classes("items-center justify-between bg-blue-900 text-white p-3"):
+            with ui.row().classes("items-center gap-4"):
+                ui.label("自用课程工作台").classes("text-h6")
+                ui.select(
+                    options=PLATFORM_LABELS,
+                    value=self.platform,
+                    label="平台",
+                    on_change=self._on_platform_change,
+                ).props("dark outlined dense").classes("w-40")
+                self.account_label = ui.label("").classes("text-sm")
+            with ui.row().classes("items-center gap-3"):
+                self.source_label = ui.badge("尚未刷新").props("color=grey-7")
+                self.time_label = ui.label("").classes("text-xs text-blue-100")
+                self.refresh_button = ui.button("刷新", icon="refresh", on_click=self._refresh)
+                self.refresh_button.mark("refresh")
+
+        with ui.column().classes("w-full max-w-6xl mx-auto p-4 gap-4"):
+            self.body = ui.column().classes("w-full gap-4")
+            self._update_header()
+            self._render_body()
+            with ui.expansion("关于与数据目录", icon="info").classes("w-full mt-4"):
+                ui.label(f"演示数据库：{self.services.settings.demo_db}").classes("text-xs text-grey-7")
+                ui.label(f"日志目录：{self.services.settings.log_dir}").classes("text-xs text-grey-7")
+                ui.label("P0 只使用合成数据，不连接真实平台；仅监听回环地址。").classes("text-xs text-grey-7")
+
+    def _load(self) -> None:
+        db = self.services.db
+        self.account_id = db.account_id(self.platform, "demo-student")
+        self.courses = db.list_courses(self.platform, "demo-student") if self.account_id else []
+        if self.selected not in {
+            (item["remote_course_id"], item["class_key"]) for item in self.courses
+        }:
+            self.selected = (
+                (self.courses[0]["remote_course_id"], self.courses[0]["class_key"])
+                if self.courses
+                else None
+            )
+
+    def _update_header(self) -> None:
+        db = self.services.db
+        account_id = db.account_id(self.platform, "demo-student")
+        counts = db.counts(account_id)
+        last_success = db.last_success_at(account_id)
+        self.account_label.set_text(f"{PLATFORM_LABELS[self.platform]} · {self.alias}")
+        if self.last_report and self.last_report.status == "ok":
+            self.source_label.set_text("演示数据")
+            self.source_label.props("color=green-7")
+        elif counts["courses"]:
+            self.source_label.set_text("缓存（上次成功）")
+            self.source_label.props("color=orange-8")
+        else:
+            self.source_label.set_text("尚未刷新")
+            self.source_label.props("color=grey-7")
+        self.time_label.set_text(
+            f"上次成功：{format_time(last_success)}" if last_success else "上次成功：无"
+        )
+
+    @ui.refreshable
+    def _render_body(self) -> None:
+        db = self.services.db
+        counts = db.counts(self.account_id)
+        with ui.row().classes("w-full gap-3"):
+            for label, value in (
+                ("课程", counts["courses"]),
+                ("活动", counts["activities"]),
+                ("待办", counts["tasks"]),
+            ):
+                with ui.card().classes("flex-1 p-3"):
+                    ui.label(str(value)).classes("text-h4")
+                    ui.label(label).classes("text-xs text-grey-6")
+
+        if not self.courses:
+            with ui.card().classes("w-full p-6 items-center"):
+                ui.label("还没有演示数据。").classes("text-h6")
+                ui.label("点击右上角“刷新”，用合成样本跑通 P0。").classes("text-grey-6")
+            render_all_tasks([])
+            return
+
+        course = None
+        if self.selected:
+            course = db.course_detail(
+                self.platform, "demo-student", self.selected[0], self.selected[1]
+            )
+        with ui.row().classes("w-full gap-4 items-start"):
+            with ui.card().classes("w-1/3 p-3"):
+                render_course_list(self.courses, self.selected, self._select_course)
+            with ui.card().classes("w-2/3 p-4"):
+                if course:
+                    course_id = int(course["id"])
+                    render_course_detail(
+                        course,
+                        db.list_activities(course_id),
+                        db.list_tasks(course_id),
+                    )
+                else:
+                    ui.label("请选择一门课程。").classes("text-grey-6")
+
+        task_rows = []
+        for item in self.courses:
+            for task in db.list_tasks(int(item["id"])):
+                task_rows.append(
+                    {
+                        "id": task["id"],
+                        "course": item["name"],
+                        "title": task["title"],
+                        "status": task.get("status") or "未知",
+                        "due": format_time(task.get("due_at")),
+                    }
+                )
+        with ui.card().classes("w-full p-4"):
+            render_all_tasks(task_rows)
+
+    def _select_course(self, key: tuple[str, str]) -> None:
+        self.selected = key
+        self._render_body.refresh()
+
+    def _on_platform_change(self, event) -> None:
+        value = event.value
+        if value not in PLATFORM_LABELS or value == self.platform:
+            return
+        self.platform = value
+        self.alias = PLATFORM_ALIASES[value]
+        self.services.session.switch(value, "demo-student", self.alias)
+        self.last_report = None
+        self.selected = None
+        self._load()
+        self._update_header()
+        self._render_body.refresh()
+
+    def _refresh(self) -> None:
+        self.refresh_button.disable()
+        try:
+            report = self.services.sync.refresh(self.platform, "demo-student", self.alias)
+            self.last_report = report
+            self._load()
+            self._update_header()
+            self._render_body.refresh()
+            if report.status == "ok":
+                ui.notify(report.message, type="positive")
+            elif report.status == "busy":
+                ui.notify(report.message, type="warning")
+            else:
+                ui.notify(report.message, type="negative")
+        finally:
+            self.refresh_button.enable()
+
+
+def create_page(services: AppServices) -> None:
+    @ui.page("/")
+    def index() -> None:
+        WorkbenchPage(services).build()
