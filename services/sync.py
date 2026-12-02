@@ -36,6 +36,7 @@ class SyncReport:
     last_success_at: str | None = None
     issues: list[SyncIssue] = field(default_factory=list)
     message: str = ""
+    data_source: str = "mock"
 
     @property
     def has_issues(self) -> bool:
@@ -46,7 +47,7 @@ class SyncReport:
         if self.counts["courses"] == 0:
             return "无数据"
         if self.status == "ok":
-            return "演示数据"
+            return "真实只读" if self.data_source == "real" else "演示数据"
         return "缓存（上次成功）"
 
 
@@ -79,6 +80,7 @@ class SyncService:
         scope: Scope | None = None
         account_id: int | None = None
         issues: list[SyncIssue] = []
+        adapter = None
         try:
             scope = self.session.ensure(platform, account_key, alias)
             adapter = self.registry.get(platform)
@@ -189,6 +191,17 @@ class SyncService:
                 scope = Scope(platform=platform, account_key=account_key, generation=-1, alias=alias)
             return self._report(scope, account_id, attempt_at, "failed", issues, "刷新异常，已保留上次数据。")
         finally:
+            if adapter is not None:
+                try:
+                    adapter.close(scope)
+                except Exception as exc:
+                    log_event(
+                        self.logger,
+                        "refresh",
+                        platform=scope.platform if scope else platform,
+                        status="close_error",
+                        error_code=type(exc).__name__,
+                    )
             self._end()
 
     def _refresh_partition(
@@ -256,7 +269,14 @@ class SyncService:
             finished_at=utcnow(),
             counts=counts,
             message="刷新结果已过期，未写入任何数据。",
+            data_source=self._source(scope),
         )
+
+    def _source(self, scope: Scope) -> str:
+        try:
+            return getattr(self.registry.get(scope.platform), "data_source", "mock")
+        except ValueError:
+            return "mock"
 
     def _report(
         self,
@@ -279,6 +299,7 @@ class SyncService:
             last_success_at=last_success,
             issues=issues,
             message=message,
+            data_source=self._source(scope),
         )
 
     def _record_failure(

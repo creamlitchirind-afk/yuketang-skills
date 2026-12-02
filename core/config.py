@@ -21,10 +21,16 @@ class Settings:
     log_dir: Path
     host: str = "127.0.0.1"
     port: int = 8765
+    yuketang_real: bool = False
+    yuketang_profile_dir: Path = Path()
+    yuketang_headless: bool = True
+    yuketang_account_key: str = "changjiang:3612"
+    yuketang_alias: str = "长江雨课堂账号"
 
     @classmethod
     def from_env(cls, data_dir: str | Path | None = None) -> "Settings":
-        if data_dir is None and os.environ.get("NICEGUI_USER_SIMULATION") == "true":
+        simulation = os.environ.get("NICEGUI_USER_SIMULATION") == "true"
+        if data_dir is None and simulation:
             base = Path(tempfile.mkdtemp(prefix="course-workbench-test-"))
         else:
             raw = data_dir or os.environ.get("COURSE_WORKBENCH_DATA_DIR")
@@ -43,10 +49,26 @@ class Settings:
         log_dir = base / "logs"
         data_dir.mkdir(parents=True, exist_ok=True)
         log_dir.mkdir(parents=True, exist_ok=True)
+        real_value = os.environ.get("COURSE_WORKBENCH_YUKETANG_REAL")
+        if real_value is None:
+            yuketang_real = not simulation
+        else:
+            yuketang_real = real_value.lower() in {"1", "true", "yes", "on"}
         return cls(
             data_dir=data_dir,
             demo_db=data_dir / "demo.sqlite3",
             log_dir=log_dir,
             host=host,
             port=port,
+            yuketang_real=yuketang_real,
+            yuketang_profile_dir=base / "browser-profile" / "edge",
+            yuketang_headless=os.environ.get("COURSE_WORKBENCH_YUKETANG_HEADLESS", "1")
+            .lower()
+            not in {"0", "false", "no", "off"},
+            yuketang_account_key=os.environ.get(
+                "COURSE_WORKBENCH_YUKETANG_ACCOUNT_KEY", "changjiang:3612"
+            ),
+            yuketang_alias=os.environ.get(
+                "COURSE_WORKBENCH_YUKETANG_ALIAS", "长江雨课堂账号"
+            ),
         )

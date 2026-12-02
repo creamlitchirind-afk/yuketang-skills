@@ -1,10 +1,11 @@
 [project]
 name = "course-workbench"
-version = "0.1.0"
-description = "自用、单机、单活跃平台的课程工作台 P0 离线骨架"
+version = "0.2.0"
+description = "自用、单机、单活跃平台的课程工作台 P1"
 requires-python = ">=3.12,<3.13"
 dependencies = [
   "nicegui>=4.1.0,<5",
+  "playwright>=1.65,<2",
 ]
 
 [tool.pytest.ini_options]

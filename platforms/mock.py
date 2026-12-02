@@ -226,6 +226,8 @@ def _chaoxing_courses() -> tuple[MockCourse, ...]:
 class MockAdapter(PlatformAdapter):
     """P0 合成适配器。所有数据均为虚拟样本，不连接平台。"""
 
+    data_source = "mock"
+
     def __init__(self, platform: str) -> None:
         if platform not in ("changjiang_yuketang", "chaoxing"):
             raise ValueError(f"未知平台：{platform}")
