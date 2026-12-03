@@ -81,6 +81,7 @@ class SyncService:
         account_key: str,
         alias: str,
         expected_generation: int | None = None,
+        require_current_generation: bool = False,
     ) -> SyncReport:
         attempt_at = utcnow()
         request_scope = Scope(
@@ -89,6 +90,8 @@ class SyncService:
             generation=expected_generation if expected_generation is not None else -1,
             alias=alias,
         )
+        if require_current_generation and expected_generation is None:
+            return self._stale_report(request_scope, attempt_at)
         if expected_generation is not None and not self.session.is_current(request_scope):
             return self._stale_report(request_scope, attempt_at)
         if not self._begin():

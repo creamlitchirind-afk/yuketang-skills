@@ -203,6 +203,12 @@ class WorkbenchPage:
     ) -> bool:
         if request_token != self._refresh_token or self.platform != request_platform:
             return False
+        active = self.services.session.current()
+        if active and (
+            active.platform != request_platform
+            or (report.account_key and active.account_key != report.account_key)
+        ):
+            return False
         if report.status == "stale":
             return False
         self.last_report = report
@@ -224,23 +230,47 @@ class WorkbenchPage:
             return active.generation
         return None
 
+    def _align_to_active_session(self) -> bool:
+        active = self.services.session.current()
+        if active is None:
+            self.services.session.switch(self.platform, self.account_key, self.alias)
+            return True
+        if active.platform == self.platform and active.account_key == self.account_key:
+            return True
+        self._refresh_token += 1
+        self.platform = active.platform
+        self.account_key = active.account_key
+        self.alias = active.alias
+        self.account_keys[self.platform] = (active.account_key, active.alias)
+        self.last_report = None
+        self.selected = None
+        self._load()
+        self._update_header()
+        self._render_body.refresh()
+        ui.notify("当前平台已由其他页面切换，页面已同步到当前平台，请再次刷新。", type="warning")
+        return False
+
     async def _refresh(self) -> None:
         self.refresh_button.disable()
-        request_token = self._refresh_token
-        request_platform = self.platform
-        request_account = self.account_key
-        request_alias = self.alias
-        request_generation = self._request_generation()
         try:
+            request_token = self._refresh_token
+            request_platform = self.platform
+            request_account = self.account_key
+            request_alias = self.alias
+            request_generation = self._request_generation()
             report = await run.io_bound(
                 self.services.sync.refresh,
                 request_platform,
                 request_account,
                 request_alias,
                 request_generation,
+                True,
             )
             if not self._accept_report(report, request_token, request_platform):
-                if request_token == self._refresh_token and self.platform == request_platform:
+                if report.status == "stale":
+                    if self._align_to_active_session():
+                        ui.notify(report.message, type="warning")
+                elif request_token == self._refresh_token and self.platform == request_platform:
                     ui.notify(report.message, type="warning")
                 return
             if report.status == "ok":

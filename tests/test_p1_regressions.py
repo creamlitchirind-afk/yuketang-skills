@@ -338,6 +338,15 @@ def test_r3_switch_during_task_fetch_prevents_task_commit(db, settings):
     assert db.counts(account_id)["tasks"] == 0
 
 
+def _make_page(services):
+    page = WorkbenchPage(services)
+    page._load = lambda: None
+    page._update_header = lambda: None
+    page._render_body = SimpleNamespace(refresh=lambda: None)
+    page.refresh_button = SimpleNamespace(disable=lambda: None, enable=lambda: None)
+    return page
+
+
 def test_r3_ui_rejects_report_after_switch_and_round_trip():
     services = SimpleNamespace(
         accounts={
@@ -425,6 +434,7 @@ async def test_r3_ui_queued_refresh_is_stale_after_switch_or_round_trip(
     page._update_header = lambda: None
     page._render_body = SimpleNamespace(refresh=lambda: None)
     page.refresh_button = SimpleNamespace(disable=lambda: None, enable=lambda: None)
+    monkeypatch.setattr("ui.shell.ui.notify", lambda *args, **kwargs: None)
     session.switch(page.platform, page.account_key, page.alias)
 
     async def queued_io_bound(func, *args, **kwargs):
@@ -442,3 +452,151 @@ async def test_r3_ui_queued_refresh_is_stale_after_switch_or_round_trip(
     assert session.current().platform == final_platform
     assert db.account_id(PLATFORM, "changjiang:test-a") is None
     assert page.last_report is None
+
+
+def test_double_page_report_after_other_page_switch_is_rejected():
+    session = SessionManager()
+    services = SimpleNamespace(
+        accounts={
+            PLATFORM: ("changjiang:test-a", "长江测试账号"),
+            "chaoxing": ("demo-student", "学习通演示账号"),
+        },
+        session=session,
+    )
+    session.switch(PLATFORM, "changjiang:test-a", "长江测试账号")
+    page = _make_page(services)
+    report = SyncReport(
+        status="ok",
+        platform=PLATFORM,
+        account_key="changjiang:test-a",
+        started_at="2026-12-03T00:00:00+00:00",
+        finished_at="2026-12-03T00:00:01+00:00",
+        counts={"courses": 3, "activities": 5, "tasks": 3},
+        data_source="real",
+    )
+    session.switch("chaoxing", "demo-student", "学习通演示账号")
+    assert page._accept_report(report, 0, PLATFORM) is False
+    assert page.last_report is None
+
+
+@pytest.mark.parametrize("switch_a", [True, False])
+async def test_double_page_stale_request_starts_stale_and_recovers(
+    db, settings, monkeypatch, switch_a
+):
+    session = SessionManager()
+    adapter_cj = MockAdapter(PLATFORM)
+    adapter_cj.account_key = "changjiang:test-a"
+    adapter_cj.alias = "长江测试账号"
+    registry = AdapterRegistry(
+        {PLATFORM: adapter_cj, "chaoxing": MockAdapter("chaoxing")}
+    )
+    sync = SyncService(db, session, registry, configure_logger(settings.log_dir))
+    services = SimpleNamespace(
+        accounts={
+            PLATFORM: ("changjiang:test-a", "长江测试账号"),
+            "chaoxing": ("demo-student", "学习通演示账号"),
+        },
+        session=session,
+        sync=sync,
+    )
+    session.switch(PLATFORM, "changjiang:test-a", "长江测试账号")
+    page_a = _make_page(services)
+    page_b = _make_page(services)
+    notifications: list[str] = []
+    monkeypatch.setattr(
+        "ui.shell.ui.notify", lambda message, **kwargs: notifications.append(message)
+    )
+    calls: list[tuple] = []
+
+    async def io_bound(func, *args, **kwargs):
+        calls.append(args)
+        if switch_a:
+            page_a._on_platform_change(SimpleNamespace(value="chaoxing"))
+        return func(*args, **kwargs)
+
+    monkeypatch.setattr("ui.shell.run.io_bound", io_bound)
+    page_b._on_platform_change(SimpleNamespace(value="chaoxing"))
+
+    await page_a._refresh()
+
+    assert len(calls) == 1
+    assert calls[0][3] is None
+    assert calls[0][4] is True
+    assert page_a.platform == "chaoxing"
+    assert page_a.account_key == "demo-student"
+    assert page_a.last_report is None
+    assert page_a._refresh_token == 1
+    assert session.current() is not None
+    assert session.current().platform == "chaoxing"
+    assert db.account_id(PLATFORM, "changjiang:test-a") is None
+    if switch_a:
+        assert any("过期" in message for message in notifications)
+    else:
+        assert any("已同步" in message for message in notifications)
+
+    await page_a._refresh()
+
+    assert len(calls) == 2
+    assert page_a.last_report is not None
+    assert page_a.last_report.status == "ok"
+    assert db.counts(db.account_id("chaoxing", "demo-student")) == {
+        "courses": 2,
+        "activities": 3,
+        "tasks": 2,
+    }
+    assert db.account_id(PLATFORM, "changjiang:test-a") is None
+
+
+async def test_double_page_queued_round_trip_is_stale_and_recovers(db, settings, monkeypatch):
+    session = SessionManager()
+    adapter_cj = MockAdapter(PLATFORM)
+    adapter_cj.account_key = "changjiang:test-a"
+    adapter_cj.alias = "长江测试账号"
+    registry = AdapterRegistry(
+        {PLATFORM: adapter_cj, "chaoxing": MockAdapter("chaoxing")}
+    )
+    sync = SyncService(db, session, registry, configure_logger(settings.log_dir))
+    services = SimpleNamespace(
+        accounts={
+            PLATFORM: ("changjiang:test-a", "长江测试账号"),
+            "chaoxing": ("demo-student", "学习通演示账号"),
+        },
+        session=session,
+        sync=sync,
+    )
+    session.switch(PLATFORM, "changjiang:test-a", "长江测试账号")
+    page_a = _make_page(services)
+    page_b = _make_page(services)
+    notifications: list[str] = []
+    monkeypatch.setattr(
+        "ui.shell.ui.notify", lambda message, **kwargs: notifications.append(message)
+    )
+    state = {"first": True}
+
+    async def io_bound(func, *args, **kwargs):
+        if state["first"]:
+            state["first"] = False
+            page_b._on_platform_change(SimpleNamespace(value="chaoxing"))
+            page_b._on_platform_change(SimpleNamespace(value=PLATFORM))
+        return func(*args, **kwargs)
+
+    monkeypatch.setattr("ui.shell.run.io_bound", io_bound)
+
+    await page_a._refresh()
+
+    assert page_a.last_report is None
+    assert page_a.platform == PLATFORM
+    assert session.current() is not None
+    assert session.current().platform == PLATFORM
+    assert db.account_id(PLATFORM, "changjiang:test-a") is None
+    assert notifications and "过期" in notifications[0]
+
+    await page_a._refresh()
+
+    assert page_a.last_report is not None
+    assert page_a.last_report.status == "ok"
+    assert db.counts(db.account_id(PLATFORM, "changjiang:test-a")) == {
+        "courses": 3,
+        "activities": 5,
+        "tasks": 3,
+    }
