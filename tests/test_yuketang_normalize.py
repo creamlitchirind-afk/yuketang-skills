@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from platforms.base import CoursePayload
 from platforms.yuketang import normalize_activities, normalize_courses, normalize_tasks
 from ui.courses import activity_rows
@@ -148,7 +150,7 @@ def test_lesson_state_positive_and_negative_reaches_ui_rows():
     ]
     activities, missing = normalize_activities(raw, course)
     assert missing == []
-    assert [item.state for item in activities] == ["进行中", "已结束"]
+    assert [item.state for item in activities] == ["未结束", "已结束"]
     rows = activity_rows(
         [
             {
@@ -163,6 +165,39 @@ def test_lesson_state_positive_and_negative_reaches_ui_rows():
             for item in activities
         ]
     )
-    assert [row["state"] for row in rows] == ["进行中", "已结束"]
+    assert [row["state"] for row in rows] == ["未结束", "已结束"]
     assert rows[0]["title"] == "合成当前课堂正例"
+
+
+@pytest.mark.parametrize("finished", ["missing", None, "false", 0, "true"])
+def test_lesson_state_invalid_values_are_unknown(finished):
+    course = CoursePayload(
+        remote_course_id="7100002",
+        class_key="91000002",
+        name="测试课程乙",
+    )
+    item = {
+        "type": 14,
+        "id": 81000013,
+        "title": "合成异常课堂状态",
+    }
+    if finished != "missing":
+        item["is_finished"] = finished
+    activities, missing = normalize_activities([item], course)
+    assert missing == []
+    assert activities[0].state == "未知"
+    rows = activity_rows(
+        [
+            {
+                "id": activities[0].source_id,
+                "title": activities[0].title,
+                "raw_type": activities[0].raw_type,
+                "kind": activities[0].kind,
+                "state": activities[0].state,
+                "starts_at": activities[0].starts_at,
+                "ends_at": activities[0].ends_at,
+            }
+        ]
+    )
+    assert rows[0]["state"] == "未知"
 

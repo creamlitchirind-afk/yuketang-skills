@@ -214,18 +214,30 @@ class WorkbenchPage:
         self._render_body.refresh()
         return True
 
+    def _request_generation(self) -> int | None:
+        active = self.services.session.current()
+        if (
+            active
+            and active.platform == self.platform
+            and active.account_key == self.account_key
+        ):
+            return active.generation
+        return None
+
     async def _refresh(self) -> None:
         self.refresh_button.disable()
         request_token = self._refresh_token
         request_platform = self.platform
         request_account = self.account_key
         request_alias = self.alias
+        request_generation = self._request_generation()
         try:
             report = await run.io_bound(
                 self.services.sync.refresh,
                 request_platform,
                 request_account,
                 request_alias,
+                request_generation,
             )
             if not self._accept_report(report, request_token, request_platform):
                 if request_token == self._refresh_token and self.platform == request_platform:

@@ -227,6 +227,57 @@ def test_r2_unrelated_course_updates_when_one_log_is_invalid(db, settings):
     assert meta[(key_b, "activities")]["last_success_at"] is not None
 
 
+def test_r2_same_round_log_failure_is_reused_and_not_reread(db, settings):
+    adapter = FakeSyncAdapter({COURSE.class_key: _pages(81)}, [COURSE])
+    sync, account_id = _seed(db, settings, adapter)
+    before = _meta(db, account_id)
+    key = course_key(COURSE.remote_course_id, COURSE.class_key)
+    adapter.calls = []
+
+    next_page = {
+        "activities": [_activity(index) for index in range(1, 21)],
+        "has_more": False,
+    }
+    state = {"page_zero_calls": 0}
+    original_api = adapter._api
+
+    def flaky_api(path: str):
+        match = re.search(r"/logs/learn/([^?]+)\?.*page=(\d+)", path)
+        assert match is not None
+        class_key, page_no = match.group(1), int(match.group(2))
+        if page_no == 0:
+            adapter.calls.append((class_key, page_no))
+            state["page_zero_calls"] += 1
+            if state["page_zero_calls"] == 1:
+                return {
+                    "status": 200,
+                    "body": {
+                        "errcode": 0,
+                        "data": {"activities": next_page["activities"], "has_more": None},
+                    },
+                }
+            return {"status": 200, "body": {"errcode": 0, "data": next_page}}
+        return original_api(path)
+
+    adapter._api = flaky_api
+
+    report = sync.refresh(PLATFORM, ACCOUNT, ALIAS)
+    assert report.status == "partial"
+    assert len(adapter.calls) == 1
+    assert db.counts(account_id) == {"courses": 1, "activities": 81, "tasks": 1}
+    meta = _meta(db, account_id)
+    for resource in ("activities", "tasks"):
+        assert meta[(key, resource)]["status"] == "schema_change"
+        assert meta[(key, resource)]["last_success_at"] == before[(key, resource)]["last_success_at"]
+
+    report = sync.refresh(PLATFORM, ACCOUNT, ALIAS)
+    assert report.status == "ok"
+    assert db.counts(account_id) == {"courses": 1, "activities": 20, "tasks": 0}
+    meta = _meta(db, account_id)
+    for resource in ("activities", "tasks"):
+        assert meta[(key, resource)]["last_success_at"] != before[(key, resource)]["last_success_at"]
+
+
 def test_r3_platform_switch_during_restore_is_stale(db, settings):
     session = SessionManager()
     adapter = MockAdapter(PLATFORM)
@@ -335,3 +386,59 @@ def test_r3_ui_rejects_report_after_switch_and_round_trip():
     )
     assert page._accept_report(current_report, 2, PLATFORM) is True
     assert page.last_report is current_report
+
+
+def test_r3_queued_refresh_with_old_generation_is_stale(db, settings):
+    session = SessionManager()
+    adapter = MockAdapter(PLATFORM)
+    registry = AdapterRegistry({PLATFORM: adapter, "chaoxing": MockAdapter("chaoxing")})
+    sync = SyncService(db, session, registry, configure_logger(settings.log_dir))
+
+    first_scope = session.switch(PLATFORM, ACCOUNT, ALIAS)
+    session.switch("chaoxing", "demo-student", "演示学生（学习通）")
+
+    report = sync.refresh(PLATFORM, ACCOUNT, ALIAS, first_scope.generation)
+    assert report.status == "stale"
+    assert session.current() is not None
+    assert session.current().platform == "chaoxing"
+    assert db.account_id(PLATFORM, ACCOUNT) is None
+
+
+@pytest.mark.parametrize("final_platform", ["chaoxing", PLATFORM])
+async def test_r3_ui_queued_refresh_is_stale_after_switch_or_round_trip(
+    db, settings, monkeypatch, final_platform
+):
+    session = SessionManager()
+    adapter = MockAdapter(PLATFORM)
+    registry = AdapterRegistry({PLATFORM: adapter, "chaoxing": MockAdapter("chaoxing")})
+    sync = SyncService(db, session, registry, configure_logger(settings.log_dir))
+    services = SimpleNamespace(
+        accounts={
+            PLATFORM: ("changjiang:test-a", "长江测试账号"),
+            "chaoxing": ("demo-student", "学习通演示账号"),
+        },
+        session=session,
+        sync=sync,
+    )
+    page = WorkbenchPage(services)
+    page._load = lambda: None
+    page._update_header = lambda: None
+    page._render_body = SimpleNamespace(refresh=lambda: None)
+    page.refresh_button = SimpleNamespace(disable=lambda: None, enable=lambda: None)
+    session.switch(page.platform, page.account_key, page.alias)
+
+    async def queued_io_bound(func, *args, **kwargs):
+        page._on_platform_change(SimpleNamespace(value="chaoxing"))
+        if final_platform == PLATFORM:
+            page._on_platform_change(SimpleNamespace(value=PLATFORM))
+        return func(*args, **kwargs)
+
+    monkeypatch.setattr("ui.shell.run.io_bound", queued_io_bound)
+
+    await page._refresh()
+
+    assert page.platform == final_platform
+    assert session.current() is not None
+    assert session.current().platform == final_platform
+    assert db.account_id(PLATFORM, "changjiang:test-a") is None
+    assert page.last_report is None

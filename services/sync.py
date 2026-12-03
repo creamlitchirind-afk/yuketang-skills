@@ -75,8 +75,22 @@ class SyncService:
             source = "mock"
         return self.db if source == "real" else self.demo_db
 
-    def refresh(self, platform: str, account_key: str, alias: str) -> SyncReport:
+    def refresh(
+        self,
+        platform: str,
+        account_key: str,
+        alias: str,
+        expected_generation: int | None = None,
+    ) -> SyncReport:
         attempt_at = utcnow()
+        request_scope = Scope(
+            platform=platform,
+            account_key=account_key,
+            generation=expected_generation if expected_generation is not None else -1,
+            alias=alias,
+        )
+        if expected_generation is not None and not self.session.is_current(request_scope):
+            return self._stale_report(request_scope, attempt_at)
         if not self._begin():
             return SyncReport(
                 status="busy",
@@ -94,7 +108,16 @@ class SyncService:
         try:
             adapter = self.registry.get(platform)
             db = self.db_for(platform)
-            scope = self.session.ensure(platform, account_key, alias)
+            if expected_generation is None:
+                scope = self.session.ensure(platform, account_key, alias)
+            else:
+                scope = self.session.ensure_if_current(
+                    platform, account_key, alias, expected_generation
+                )
+                if scope is None:
+                    return self._stale_report(request_scope, attempt_at)
+            if not self._current(scope):
+                return self._stale_report(scope, attempt_at)
             session_result = adapter.restore_session(scope)
             if not self._current(scope):
                 return self._stale_report(scope, attempt_at)

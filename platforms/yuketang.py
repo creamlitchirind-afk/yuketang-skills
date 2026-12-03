@@ -86,7 +86,10 @@ def normalize_courses(raw: list[Any]) -> tuple[list[CoursePayload], list[str]]:
 
 def _activity_state(entry: dict[str, Any], raw_type: int) -> str:
     if raw_type == 14:
-        return "已结束" if entry.get("is_finished") else "进行中"
+        finished = entry.get("is_finished")
+        if isinstance(finished, bool):
+            return "已结束" if finished else "未结束"
+        return "未知"
     if raw_type == 9:
         return "已读" if entry.get("hasRead") else "未读"
     if raw_type in (4, 5, 19):
@@ -337,6 +340,13 @@ class YuketangAdapter(PlatformAdapter):
             return AdapterResult(status="schema_change", missing_fields=tuple(missing))
         return AdapterResult(status="complete", items=tuple(items))
 
+    def _remember_log_result(
+        self, classroom_id: str, result: AdapterResult[ActivityPayload]
+    ) -> AdapterResult[ActivityPayload]:
+        """同一轮刷新内复用一份日志判定，成功和失败都不再二次读取。"""
+        self._activity_results[classroom_id] = result
+        return result
+
     def _load_logs(self, classroom_id: str) -> AdapterResult[ActivityPayload]:
         if classroom_id in self._activity_results:
             return self._activity_results[classroom_id]
@@ -350,22 +360,40 @@ class YuketangAdapter(PlatformAdapter):
                 status = result.get("status")
                 body = result.get("body")
                 if status == 401:
-                    return AdapterResult(status="login_required", error_code="cookie_has_no_session")
+                    return self._remember_log_result(
+                        classroom_id,
+                        AdapterResult(status="login_required", error_code="cookie_has_no_session"),
+                    )
                 if status != 200:
-                    return AdapterResult(status="timeout", error_code=f"http_{status or 'error'}")
+                    return self._remember_log_result(
+                        classroom_id,
+                        AdapterResult(status="timeout", error_code=f"http_{status or 'error'}"),
+                    )
                 if not isinstance(body, dict) or body.get("errcode") not in (0, None):
-                    return AdapterResult(status="schema_change", error_code="logs_errcode")
+                    return self._remember_log_result(
+                        classroom_id,
+                        AdapterResult(status="schema_change", error_code="logs_errcode"),
+                    )
                 data = body.get("data")
                 if not isinstance(data, dict) or not isinstance(data.get("activities"), list):
-                    return AdapterResult(status="schema_change", missing_fields=("activities",))
+                    return self._remember_log_result(
+                        classroom_id,
+                        AdapterResult(status="schema_change", missing_fields=("activities",)),
+                    )
                 if "has_more" not in data:
-                    return AdapterResult(status="schema_change", missing_fields=("has_more",))
+                    return self._remember_log_result(
+                        classroom_id,
+                        AdapterResult(status="schema_change", missing_fields=("has_more",)),
+                    )
                 has_more = data["has_more"]
                 if not isinstance(has_more, bool):
-                    return AdapterResult(
-                        status="schema_change",
-                        error_code="has_more_invalid_type",
-                        missing_fields=("has_more",),
+                    return self._remember_log_result(
+                        classroom_id,
+                        AdapterResult(
+                            status="schema_change",
+                            error_code="has_more_invalid_type",
+                            missing_fields=("has_more",),
+                        ),
                     )
                 batch = data["activities"]
                 raw.extend(batch)
@@ -373,14 +401,14 @@ class YuketangAdapter(PlatformAdapter):
                     completed = True
                     break
                 if not batch:
-                    return AdapterResult(
-                        status="partial",
-                        error_code="pagination_empty_page",
+                    return self._remember_log_result(
+                        classroom_id,
+                        AdapterResult(status="partial", error_code="pagination_empty_page"),
                     )
             if not completed:
-                return AdapterResult(
-                    status="partial",
-                    error_code="pagination_limit",
+                return self._remember_log_result(
+                    classroom_id,
+                    AdapterResult(status="partial", error_code="pagination_limit"),
                 )
             deduped: list[Any] = []
             seen_ids: set[str] = set()
@@ -397,21 +425,19 @@ class YuketangAdapter(PlatformAdapter):
             raw = deduped
             self._logs_raw[classroom_id] = raw
         if not raw:
-            result = AdapterResult(status="empty")
-            self._activity_results[classroom_id] = result
-            return result
+            return self._remember_log_result(classroom_id, AdapterResult(status="empty"))
         course = self._course_by_class_key(classroom_id)
         if course is None:
-            result = AdapterResult(status="schema_change", error_code="course_not_found")
-            self._activity_results[classroom_id] = result
-            return result
+            return self._remember_log_result(
+                classroom_id,
+                AdapterResult(status="schema_change", error_code="course_not_found"),
+            )
         items, missing = normalize_activities(raw, course)
         if missing:
             result = AdapterResult(status="schema_change", missing_fields=tuple(missing))
         else:
             result = AdapterResult(status="complete", items=tuple(items))
-        self._activity_results[classroom_id] = result
-        return result
+        return self._remember_log_result(classroom_id, result)
 
     def _course_by_class_key(self, class_key: str) -> CoursePayload | None:
         if self._courses_raw is None:
