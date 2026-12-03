@@ -36,6 +36,7 @@ class WorkbenchPage:
         self.courses: list[dict] = []
         self.selected: tuple[str, str] | None = None
         self.last_report: SyncReport | None = None
+        self._refresh_token = 0
 
     def build(self) -> None:
         self.services.session.switch(self.platform, self.account_key, self.alias)
@@ -176,6 +177,7 @@ class WorkbenchPage:
         value = event.value
         if value not in PLATFORM_LABELS or value == self.platform:
             return
+        self._refresh_token += 1
         self.platform = value
         self.account_key, self.alias = self.account_keys[value]
         self.services.session.switch(value, self.account_key, self.alias)
@@ -196,22 +198,39 @@ class WorkbenchPage:
         )
         ui.notify("已打开专用登录窗口，完成登录后回来点“刷新”。", type="info")
 
+    def _accept_report(
+        self, report: SyncReport, request_token: int, request_platform: str
+    ) -> bool:
+        if request_token != self._refresh_token or self.platform != request_platform:
+            return False
+        if report.status == "stale":
+            return False
+        self.last_report = report
+        if report.account_key:
+            self.account_key = report.account_key
+            self.account_keys[self.platform] = (report.account_key, self.alias)
+        self._load()
+        self._update_header()
+        self._render_body.refresh()
+        return True
+
     async def _refresh(self) -> None:
         self.refresh_button.disable()
+        request_token = self._refresh_token
+        request_platform = self.platform
+        request_account = self.account_key
+        request_alias = self.alias
         try:
             report = await run.io_bound(
                 self.services.sync.refresh,
-                self.platform,
-                self.account_key,
-                self.alias,
+                request_platform,
+                request_account,
+                request_alias,
             )
-            self.last_report = report
-            if report.account_key:
-                self.account_key = report.account_key
-                self.account_keys[self.platform] = (report.account_key, self.alias)
-            self._load()
-            self._update_header()
-            self._render_body.refresh()
+            if not self._accept_report(report, request_token, request_platform):
+                if request_token == self._refresh_token and self.platform == request_platform:
+                    ui.notify(report.message, type="warning")
+                return
             if report.status == "ok":
                 ui.notify(report.message, type="positive")
             elif report.status == "busy":

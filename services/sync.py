@@ -96,6 +96,8 @@ class SyncService:
             db = self.db_for(platform)
             scope = self.session.ensure(platform, account_key, alias)
             session_result = adapter.restore_session(scope)
+            if not self._current(scope):
+                return self._stale_report(scope, attempt_at)
             if session_result.status == "logged_in" and session_result.account_key:
                 if session_result.account_key != scope.account_key:
                     alias = session_result.alias or alias
@@ -136,6 +138,8 @@ class SyncService:
                 )
                 return self._report(db, scope, account_id, attempt_at, "failed", issues, "课程清单刷新失败，已保留上次数据。")
 
+            if not self._current(scope):
+                return self._stale_report(scope, attempt_at)
             db.replace_courses(account_id, courses_ok, attempt_at)
             self._record_success(db, account_id, "", "courses", attempt_at)
             log_event(self.logger, "refresh", platform=platform, resource="courses", status="ok", count=len(courses_ok))
@@ -179,6 +183,8 @@ class SyncService:
                 if not self._current(scope):
                     return self._stale_report(scope, attempt_at)
 
+            if not self._current(scope):
+                return self._stale_report(scope, attempt_at)
             status = "partial" if issues else "ok"
             message = "部分分区刷新失败，已保留上次成功数据。" if issues else "刷新完成。"
             return self._report(db, scope, account_id, attempt_at, status, issues, message)
@@ -251,8 +257,12 @@ class SyncService:
             )
             return
         if resource == "activities":
+            if not self._current(scope):
+                return
             db.replace_activities(course_id, ok, attempt_at)
         else:
+            if not self._current(scope):
+                return
             db.replace_tasks(course_id, ok, attempt_at)
         self._record_success(db, account_id, key, resource, attempt_at)
         log_event(self.logger, "refresh", resource=resource, status="ok", count=len(ok))

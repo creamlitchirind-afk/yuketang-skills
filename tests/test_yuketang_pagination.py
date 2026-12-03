@@ -17,10 +17,10 @@ class FakeLogsAdapter(YuketangAdapter):
         self.calls: list[int] = []
         self._courses_raw = [
             {
-                "classroom_id": 25065599,
+                "classroom_id": "TEST-CLASS-9001",
                 "name": "测试班次",
                 "teacher": {"name": "测试教师"},
-                "course": {"id": 3075334, "name": "测试课程"},
+                "course": {"id": "TEST-COURSE-9001", "name": "测试课程"},
             }
         ]
 
@@ -58,14 +58,14 @@ def test_eighty_one_items_are_read_across_five_pages():
     adapter = FakeLogsAdapter(_pages(81), max_log_pages=50)
     result = adapter.list_activities(
         None,
-        CoursePayload(remote_course_id="3075334", class_key="25065599", name="测试课程"),
+        CoursePayload(remote_course_id="TEST-COURSE-9001", class_key="TEST-CLASS-9001", name="测试课程"),
     )
     assert result.status == "complete"
     assert len(result.items) == 81
     assert adapter.calls == [0, 1, 2, 3, 4]
     tasks = adapter.list_tasks(
         None,
-        CoursePayload(remote_course_id="3075334", class_key="25065599", name="测试课程"),
+        CoursePayload(remote_course_id="TEST-COURSE-9001", class_key="TEST-CLASS-9001", name="测试课程"),
     )
     assert tasks.status == "complete"
     assert [item.source_id for item in tasks.items] == ["81"]
@@ -75,13 +75,13 @@ def test_page_limit_preserves_old_partition():
     adapter = FakeLogsAdapter(_pages(81), max_log_pages=4)
     result = adapter.list_activities(
         None,
-        CoursePayload(remote_course_id="3075334", class_key="25065599", name="测试课程"),
+        CoursePayload(remote_course_id="TEST-COURSE-9001", class_key="TEST-CLASS-9001", name="测试课程"),
     )
     assert result.status == "partial"
     assert result.error_code == "pagination_limit"
     assert result.items == ()
     assert adapter.calls == [0, 1, 2, 3]
-    assert "25065599" not in adapter._logs_raw
+    assert "TEST-CLASS-9001" not in adapter._logs_raw
 
 
 def test_page_request_failure_is_not_complete():
@@ -99,10 +99,10 @@ def test_page_request_failure_is_not_complete():
     adapter._api = failing_api
     result = adapter.list_activities(
         None,
-        CoursePayload(remote_course_id="3075334", class_key="25065599", name="测试课程"),
+        CoursePayload(remote_course_id="TEST-COURSE-9001", class_key="TEST-CLASS-9001", name="测试课程"),
     )
     assert result.status == "timeout"
-    assert "25065599" not in adapter._logs_raw
+    assert "TEST-CLASS-9001" not in adapter._logs_raw
 
 
 def test_missing_has_more_is_schema_change():
@@ -117,7 +117,7 @@ def test_missing_has_more_is_schema_change():
     adapter._api = missing_flag
     result = adapter.list_activities(
         None,
-        CoursePayload(remote_course_id="3075334", class_key="25065599", name="测试课程"),
+        CoursePayload(remote_course_id="TEST-COURSE-9001", class_key="TEST-CLASS-9001", name="测试课程"),
     )
     assert result.status == "schema_change"
     assert result.missing_fields == ("has_more",)
@@ -130,7 +130,50 @@ def test_confirmed_empty_page_is_empty():
     )
     result = adapter.list_activities(
         None,
-        CoursePayload(remote_course_id="3075334", class_key="25065599", name="测试课程"),
+        CoursePayload(remote_course_id="TEST-COURSE-9001", class_key="TEST-CLASS-9001", name="测试课程"),
     )
     assert result.status == "empty"
     assert result.items == ()
+
+
+def test_null_has_more_is_schema_change_not_terminal():
+    adapter = FakeLogsAdapter(
+        [{"activities": [_activity(1)], "has_more": None}],
+        max_log_pages=50,
+    )
+    result = adapter.list_activities(
+        None,
+        CoursePayload(remote_course_id="TEST-COURSE-9001", class_key="TEST-CLASS-9001", name="测试课程"),
+    )
+    assert result.status == "schema_change"
+    assert result.error_code == "has_more_invalid_type"
+    assert result.missing_fields == ("has_more",)
+    assert "TEST-CLASS-9001" not in adapter._logs_raw
+
+
+def test_non_boolean_has_more_is_schema_change():
+    adapter = FakeLogsAdapter(
+        [{"activities": [_activity(1)], "has_more": 0}],
+        max_log_pages=50,
+    )
+    result = adapter.list_activities(
+        None,
+        CoursePayload(remote_course_id="TEST-COURSE-9001", class_key="TEST-CLASS-9001", name="测试课程"),
+    )
+    assert result.status == "schema_change"
+    assert result.error_code == "has_more_invalid_type"
+    assert result.missing_fields == ("has_more",)
+
+
+def test_false_has_more_is_valid_terminal_page():
+    adapter = FakeLogsAdapter(
+        [{"activities": [_activity(1)], "has_more": False}],
+        max_log_pages=50,
+    )
+    result = adapter.list_activities(
+        None,
+        CoursePayload(remote_course_id="TEST-COURSE-9001", class_key="TEST-CLASS-9001", name="测试课程"),
+    )
+    assert result.status == "complete"
+    assert len(result.items) == 1
+    assert adapter.calls == [0]

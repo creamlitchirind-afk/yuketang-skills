@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from platforms.base import CoursePayload
 from platforms.yuketang import normalize_activities, normalize_courses, normalize_tasks
+from ui.courses import activity_rows
 
 
 COURSES = [
@@ -123,3 +124,45 @@ def test_normalize_type4_graded_assignment_is_completed():
     tasks, _ = normalize_tasks(activities, raw)
     assert tasks[0].status == "已完成"
     assert tasks[0].due_at == "2026-12-09T23:20:00+08:00"
+
+
+def test_lesson_state_positive_and_negative_reaches_ui_rows():
+    course = CoursePayload(
+        remote_course_id="7100002",
+        class_key="91000002",
+        name="测试课程乙",
+    )
+    raw = [
+        {
+            "type": 14,
+            "id": 81000011,
+            "title": "合成当前课堂正例",
+            "is_finished": False,
+        },
+        {
+            "type": 14,
+            "id": 81000012,
+            "title": "合成当前课堂反例",
+            "is_finished": True,
+        },
+    ]
+    activities, missing = normalize_activities(raw, course)
+    assert missing == []
+    assert [item.state for item in activities] == ["进行中", "已结束"]
+    rows = activity_rows(
+        [
+            {
+                "id": item.source_id,
+                "title": item.title,
+                "raw_type": item.raw_type,
+                "kind": item.kind,
+                "state": item.state,
+                "starts_at": item.starts_at,
+                "ends_at": item.ends_at,
+            }
+            for item in activities
+        ]
+    )
+    assert [row["state"] for row in rows] == ["进行中", "已结束"]
+    assert rows[0]["title"] == "合成当前课堂正例"
+

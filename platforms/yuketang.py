@@ -203,6 +203,7 @@ class YuketangAdapter(PlatformAdapter):
         self._page = None
         self._courses_raw: list[Any] | None = None
         self._logs_raw: dict[str, list[Any]] = {}
+        self._activity_results: dict[str, AdapterResult[ActivityPayload]] = {}
 
     def _ensure_page(self):
         if self._page is not None:
@@ -310,6 +311,7 @@ class YuketangAdapter(PlatformAdapter):
     def restore_session(self, scope: Scope) -> SessionResult:
         self._courses_raw = None
         self._logs_raw.clear()
+        self._activity_results.clear()
         result = self._load_courses()
         if result.status not in {"complete", "empty"}:
             if result.status == "login_required":
@@ -336,6 +338,8 @@ class YuketangAdapter(PlatformAdapter):
         return AdapterResult(status="complete", items=tuple(items))
 
     def _load_logs(self, classroom_id: str) -> AdapterResult[ActivityPayload]:
+        if classroom_id in self._activity_results:
+            return self._activity_results[classroom_id]
         if classroom_id in self._logs_raw:
             raw = self._logs_raw[classroom_id]
         else:
@@ -356,9 +360,16 @@ class YuketangAdapter(PlatformAdapter):
                     return AdapterResult(status="schema_change", missing_fields=("activities",))
                 if "has_more" not in data:
                     return AdapterResult(status="schema_change", missing_fields=("has_more",))
+                has_more = data["has_more"]
+                if not isinstance(has_more, bool):
+                    return AdapterResult(
+                        status="schema_change",
+                        error_code="has_more_invalid_type",
+                        missing_fields=("has_more",),
+                    )
                 batch = data["activities"]
                 raw.extend(batch)
-                if not data["has_more"]:
+                if has_more is False:
                     completed = True
                     break
                 if not batch:
@@ -386,14 +397,21 @@ class YuketangAdapter(PlatformAdapter):
             raw = deduped
             self._logs_raw[classroom_id] = raw
         if not raw:
-            return AdapterResult(status="empty")
+            result = AdapterResult(status="empty")
+            self._activity_results[classroom_id] = result
+            return result
         course = self._course_by_class_key(classroom_id)
         if course is None:
-            return AdapterResult(status="schema_change", error_code="course_not_found")
+            result = AdapterResult(status="schema_change", error_code="course_not_found")
+            self._activity_results[classroom_id] = result
+            return result
         items, missing = normalize_activities(raw, course)
         if missing:
-            return AdapterResult(status="schema_change", missing_fields=tuple(missing))
-        return AdapterResult(status="complete", items=tuple(items))
+            result = AdapterResult(status="schema_change", missing_fields=tuple(missing))
+        else:
+            result = AdapterResult(status="complete", items=tuple(items))
+        self._activity_results[classroom_id] = result
+        return result
 
     def _course_by_class_key(self, class_key: str) -> CoursePayload | None:
         if self._courses_raw is None:
@@ -405,17 +423,17 @@ class YuketangAdapter(PlatformAdapter):
         return self._load_logs(course.class_key)
 
     def list_tasks(self, scope: Scope, course: CoursePayload) -> AdapterResult[TaskPayload]:
-        raw = self._logs_raw.get(course.class_key)
-        if raw is None:
-            loaded = self._load_logs(course.class_key)
-            if loaded.status != "complete":
-                if loaded.status == "empty":
-                    return AdapterResult(status="empty")
-                return AdapterResult(status=loaded.status, error_code=loaded.error_code)
-            raw = self._logs_raw.get(course.class_key, [])
-        activities, _ = normalize_activities(raw, course)
-        if not raw:
+        activities_result = self._load_logs(course.class_key)
+        if activities_result.status not in {"complete", "empty"}:
+            return AdapterResult(
+                status=activities_result.status,
+                error_code=activities_result.error_code,
+                missing_fields=activities_result.missing_fields,
+            )
+        if activities_result.status == "empty":
             return AdapterResult(status="empty")
+        activities = list(activities_result.items)
+        raw = self._logs_raw.get(course.class_key, [])
         items, missing = normalize_tasks(activities, raw)
         if missing:
             return AdapterResult(status="schema_change", missing_fields=tuple(missing))
@@ -435,3 +453,4 @@ class YuketangAdapter(PlatformAdapter):
                 self._playwright = None
         self._courses_raw = None
         self._logs_raw.clear()
+        self._activity_results.clear()
