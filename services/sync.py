@@ -85,6 +85,11 @@ class SyncService:
             scope = self.session.ensure(platform, account_key, alias)
             adapter = self.registry.get(platform)
             session_result = adapter.restore_session(scope)
+            if session_result.status == "logged_in" and session_result.account_key:
+                if session_result.account_key != scope.account_key:
+                    alias = session_result.alias or alias
+                    account_key = session_result.account_key
+                    scope = self.session.switch(platform, account_key, alias)
             if not self._current(scope):
                 return self._stale_report(scope, attempt_at)
             login_status = "logged_in" if session_result.status == "logged_in" else "login_required"

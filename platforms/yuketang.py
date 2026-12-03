@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -188,11 +189,15 @@ class YuketangAdapter(PlatformAdapter):
         headless: bool = True,
         timeout_ms: int = 8000,
         base_url: str = BASE_URL,
+        max_log_pages: int = 50,
     ) -> None:
+        if max_log_pages < 1:
+            raise ValueError("max_log_pages must be >= 1")
         self.profile_dir = Path(profile_dir)
         self.headless = headless
         self.timeout_ms = timeout_ms
         self.base_url = base_url.rstrip("/")
+        self.max_log_pages = max_log_pages
         self._playwright = None
         self._context = None
         self._page = None
@@ -223,6 +228,19 @@ class YuketangAdapter(PlatformAdapter):
         return self._page
 
     def _api(self, path: str) -> dict[str, Any]:
+        result = self._api_once(path)
+        if result.get("status") != 401:
+            return result
+        page = self._ensure_page()
+        try:
+            page.goto(f"{self.base_url}/v2/web/index", wait_until="load", timeout=30000)
+            page.wait_for_timeout(800)
+        except Exception:
+            return result
+        retried = self._api_once(path)
+        return retried if retried.get("status") != 0 else result
+
+    def _api_once(self, path: str) -> dict[str, Any]:
         page = self._ensure_page()
         try:
             return page.evaluate(
@@ -239,6 +257,33 @@ class YuketangAdapter(PlatformAdapter):
             )
         except Exception as exc:
             return {"status": 0, "body": None, "error": type(exc).__name__}
+
+    def _read_identity(self) -> tuple[str, str] | None:
+        page = self._ensure_page()
+        try:
+            identity = page.evaluate(
+                """() => {
+                    const profile = JSON.parse(localStorage.getItem('Report.Daily.User') || '{}');
+                    return {
+                        user_id: localStorage.getItem('UserID') || profile.id || '',
+                        school: profile.school || '',
+                    };
+                }"""
+            )
+        except Exception:
+            return None
+        if not isinstance(identity, dict):
+            return None
+        user_id = _text(identity.get("user_id"))
+        school = _text(identity.get("school"))
+        if not user_id or not school:
+            return None
+        return user_id, school
+
+    @staticmethod
+    def _account_key(user_id: str, school: str) -> str:
+        digest = hashlib.sha256(f"{user_id}|{school}".encode("utf-8")).hexdigest()[:12]
+        return f"changjiang:{digest}"
 
     def _load_courses(self) -> AdapterResult[CoursePayload]:
         result = self._api(COURSES_PATH)
@@ -266,13 +311,19 @@ class YuketangAdapter(PlatformAdapter):
         self._courses_raw = None
         self._logs_raw.clear()
         result = self._load_courses()
-        if result.status == "complete":
-            return SessionResult(status="logged_in", account_key=scope.account_key)
-        if result.status == "empty":
-            return SessionResult(status="logged_in", account_key=scope.account_key)
-        if result.status == "login_required":
-            return SessionResult(status="login_required", error_code=result.error_code)
-        return SessionResult(status="unavailable", error_code=result.error_code or result.status)
+        if result.status not in {"complete", "empty"}:
+            if result.status == "login_required":
+                return SessionResult(status="login_required", error_code=result.error_code)
+            return SessionResult(status="unavailable", error_code=result.error_code or result.status)
+        identity = self._read_identity()
+        if identity is None:
+            return SessionResult(status="unavailable", error_code="identity_unavailable")
+        account_key = self._account_key(*identity)
+        return SessionResult(
+            status="logged_in",
+            account_key=account_key,
+            alias=scope.alias,
+        )
 
     def list_courses(self, scope: Scope) -> AdapterResult[CoursePayload]:
         if self._courses_raw is None:
@@ -289,7 +340,8 @@ class YuketangAdapter(PlatformAdapter):
             raw = self._logs_raw[classroom_id]
         else:
             raw = []
-            for page_no in range(0, 4):
+            completed = False
+            for page_no in range(self.max_log_pages):
                 result = self._api(LOGS_PATH.format(classroom_id=classroom_id, page=page_no))
                 status = result.get("status")
                 body = result.get("body")
@@ -302,12 +354,36 @@ class YuketangAdapter(PlatformAdapter):
                 data = body.get("data")
                 if not isinstance(data, dict) or not isinstance(data.get("activities"), list):
                     return AdapterResult(status="schema_change", missing_fields=("activities",))
+                if "has_more" not in data:
+                    return AdapterResult(status="schema_change", missing_fields=("has_more",))
                 batch = data["activities"]
-                if not batch:
-                    break
                 raw.extend(batch)
-                if not data.get("has_more"):
+                if not data["has_more"]:
+                    completed = True
                     break
+                if not batch:
+                    return AdapterResult(
+                        status="partial",
+                        error_code="pagination_empty_page",
+                    )
+            if not completed:
+                return AdapterResult(
+                    status="partial",
+                    error_code="pagination_limit",
+                )
+            deduped: list[Any] = []
+            seen_ids: set[str] = set()
+            for item in raw:
+                if not isinstance(item, dict):
+                    deduped.append(item)
+                    continue
+                source_id = _text(item.get("id"))
+                if source_id and source_id in seen_ids:
+                    continue
+                if source_id:
+                    seen_ids.add(source_id)
+                deduped.append(item)
+            raw = deduped
             self._logs_raw[classroom_id] = raw
         if not raw:
             return AdapterResult(status="empty")

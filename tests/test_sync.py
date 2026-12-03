@@ -143,6 +143,34 @@ def test_reopen_database_reads_same_counts(db, sync):
     assert len(reopened.list_courses(PLATFORM, ACCOUNT)) == 3
 
 
+def test_partial_partition_preserves_old_partition(adapters, db, sync):
+    account_id = seed(db, sync)
+    before = db.last_success_at(account_id)
+    adapters[PLATFORM].activity_failures["CJ-102"] = "partial"
+    report = refresh(sync)
+    assert report.status == "partial"
+    course_id = db.course_id(account_id, "CJ-102", "2024-B")
+    assert len(db.list_activities(course_id)) == 2
+    meta = {
+        (item["course_key"], item["resource"]): item
+        for item in db.sync_meta(account_id)
+    }
+    activity_meta = meta[(course_key("CJ-102", "2024-B"), "activities")]
+    assert activity_meta["status"] == "partial"
+    assert activity_meta["last_success_at"] == before
+
+
+def test_actual_account_key_is_used_instead_of_placeholder(adapters, db, sync):
+    actual = "changjiang:3612:abc123def456"
+    adapters[PLATFORM].account_key = actual
+    report = refresh(sync)
+    assert report.status == "ok"
+    assert report.account_key == actual
+    assert report.counts == {"courses": 3, "activities": 5, "tasks": 3}
+    assert db.account_id(PLATFORM, ACCOUNT) is None
+    assert len(db.list_courses(PLATFORM, actual)) == 3
+
+
 def test_one_course_partition_failure_does_not_block_other_courses(adapters, db, sync):
     account_id = seed(db, sync)
     adapter = adapters[PLATFORM]

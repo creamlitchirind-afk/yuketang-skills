@@ -6,38 +6,38 @@ from platforms.yuketang import normalize_activities, normalize_courses, normaliz
 
 COURSES = [
     {
-        "classroom_id": 25065627,
-        "name": "2026秋-24医学信息工程本",
+        "classroom_id": 91000001,
+        "name": "测试学期-测试班级-甲",
         "term": 202601,
-        "teacher": {"name": "韩惠蕊"},
-        "course": {"id": 3075187, "name": "医学数据挖掘"},
+        "teacher": {"name": "测试教师甲"},
+        "course": {"id": 7100001, "name": "测试课程甲"},
     },
     {
-        "classroom_id": 25065599,
-        "name": "2026秋-24医学信息工程本",
+        "classroom_id": 91000002,
+        "name": "测试学期-测试班级-乙",
         "term": 202601,
-        "teacher": {"name": "陈琼"},
-        "course": {"id": 3075334, "name": "操作系统与应用"},
+        "teacher": {"name": "测试教师乙"},
+        "course": {"id": 7100002, "name": "测试课程乙"},
     },
 ]
 
 ACTIVITIES = [
     {
         "type": 14,
-        "id": 36240476,
-        "title": "操作系统与应用（实验）",
+        "id": 81000001,
+        "title": "测试课堂活动",
         "is_finished": True,
     },
     {
         "type": 9,
-        "id": 36240334,
-        "title": "《操作系统与应用》第1次实验报告",
+        "id": 81000002,
+        "title": "测试资料报告",
         "hasRead": True,
     },
     {
         "type": 5,
-        "id": 36240333,
-        "title": "操作系统与应用实验1",
+        "id": 81000003,
+        "title": "测试作业",
         "deadline": 1796702400000,
         "status": 2,
         "problem_count": 1,
@@ -51,41 +51,41 @@ def test_normalize_courses_keeps_classroom_as_class_key():
     items, missing = normalize_courses(COURSES)
     assert missing == []
     assert [(item.remote_course_id, item.class_key, item.name) for item in items] == [
-        ("3075187", "25065627", "医学数据挖掘"),
-        ("3075334", "25065599", "操作系统与应用"),
+        ("7100001", "91000001", "测试课程甲"),
+        ("7100002", "91000002", "测试课程乙"),
     ]
-    assert items[1].teacher == "陈琼"
-    assert items[1].state == "2026秋-24医学信息工程本"
+    assert items[1].teacher == "测试教师乙"
+    assert items[1].state == "测试学期-测试班级-乙"
 
 
 def test_normalize_activities_maps_known_types_and_deadline():
     course = CoursePayload(
-        remote_course_id="3075334",
-        class_key="25065599",
-        name="操作系统与应用",
+        remote_course_id="7100002",
+        class_key="91000002",
+        name="测试课程乙",
     )
     items, missing = normalize_activities(ACTIVITIES, course)
     assert missing == []
     assert [(item.source_id, item.kind, item.state) for item in items] == [
-        ("36240476", "lesson", "已结束"),
-        ("36240334", "material", "已读"),
-        ("36240333", "homework", "已完成"),
+        ("81000001", "lesson", "已结束"),
+        ("81000002", "material", "已读"),
+        ("81000003", "homework", "已完成"),
     ]
     assert items[2].ends_at == "2026-12-08T12:00:00+08:00"
 
 
 def test_normalize_tasks_only_for_items_with_deadline():
     course = CoursePayload(
-        remote_course_id="3075334",
-        class_key="25065599",
-        name="操作系统与应用",
+        remote_course_id="7100002",
+        class_key="91000002",
+        name="测试课程乙",
     )
     activities, _ = normalize_activities(ACTIVITIES, course)
     tasks, missing = normalize_tasks(activities, ACTIVITIES)
     assert missing == []
     assert len(tasks) == 1
-    assert tasks[0].source_id == "36240333"
-    assert tasks[0].activity_source_id == "36240333"
+    assert tasks[0].source_id == "81000003"
+    assert tasks[0].activity_source_id == "81000003"
     assert tasks[0].status == "已完成"
     assert tasks[0].due_at == "2026-12-08T12:00:00+08:00"
 
@@ -98,15 +98,15 @@ def test_normalize_course_schema_change_reports_missing_field():
 
 def test_normalize_type4_graded_assignment_is_completed():
     course = CoursePayload(
-        remote_course_id="3075187",
-        class_key="25065626",
-        name="医学数据挖掘",
+        remote_course_id="7100001",
+        class_key="91000003",
+        name="测试课程甲",
     )
     raw = [
         {
             "type": 4,
-            "id": 36117450,
-            "title": "自主学习作业",
+            "id": 81000004,
+            "title": "测试自主学习作业",
             "deadline": 1796829600000,
             "status": 3,
             "score": 67,

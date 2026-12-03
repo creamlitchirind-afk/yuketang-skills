@@ -77,6 +77,19 @@ class Database:
             ).fetchone()
             return int(row["id"]) if row else None
 
+    def latest_account_key(self, platform: str) -> str | None:
+        with self.connect() as connection:
+            row = connection.execute(
+                """
+                SELECT remote_account_key FROM accounts
+                WHERE platform = ? AND login_status = 'logged_in'
+                ORDER BY last_seen_at DESC, id DESC
+                LIMIT 1
+                """,
+                (platform,),
+            ).fetchone()
+            return str(row["remote_account_key"]) if row else None
+
     def replace_courses(self, account_id: int, courses: list[CoursePayload], seen_at: str) -> None:
         with self.connect() as connection:
             existing = connection.execute(

@@ -26,10 +26,13 @@ def build_adapters(settings: Settings) -> dict:
     return adapters
 
 
-def build_accounts(settings: Settings) -> dict[str, tuple[str, str]]:
+def build_accounts(settings: Settings, db: Database) -> dict[str, tuple[str, str]]:
+    changjiang_key = settings.yuketang_account_key
+    if settings.yuketang_real:
+        changjiang_key = db.latest_account_key("changjiang_yuketang") or changjiang_key
     return {
         "changjiang_yuketang": (
-            settings.yuketang_account_key,
+            changjiang_key,
             settings.yuketang_alias,
         ),
         "chaoxing": ("demo-student", "演示学生（学习通）"),
@@ -39,7 +42,7 @@ def build_accounts(settings: Settings) -> dict[str, tuple[str, str]]:
 def main() -> None:
     settings = Settings.from_env()
     logger = configure_logger(settings.log_dir)
-    db = Database(settings.demo_db)
+    db = Database(settings.db_path)
     db.initialize()
     session = SessionManager()
     registry = AdapterRegistry(build_adapters(settings))
@@ -50,7 +53,7 @@ def main() -> None:
             db=db,
             session=session,
             sync=sync,
-            accounts=build_accounts(settings),
+            accounts=build_accounts(settings, db),
         )
     )
     ui.run(

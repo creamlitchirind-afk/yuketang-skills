@@ -27,7 +27,8 @@ class WorkbenchPage:
     def __init__(self, services: AppServices) -> None:
         self.services = services
         self.platform = "changjiang_yuketang"
-        self.account_key, self.alias = services.accounts[self.platform]
+        self.account_keys = dict(services.accounts)
+        self.account_key, self.alias = self.account_keys[self.platform]
         self.account_id: int | None = None
         self.courses: list[dict] = []
         self.selected: tuple[str, str] | None = None
@@ -63,7 +64,7 @@ class WorkbenchPage:
             self._update_header()
             self._render_body()
             with ui.expansion("关于与数据目录", icon="info").classes("w-full mt-4"):
-                ui.label(f"数据库：{self.services.settings.demo_db}").classes("text-xs text-grey-7")
+                ui.label(f"数据库：{self.services.settings.db_path}").classes("text-xs text-grey-7")
                 ui.label(f"日志目录：{self.services.settings.log_dir}").classes("text-xs text-grey-7")
                 ui.label(
                     "长江雨课堂使用本机专用持久化浏览器配置只读取数；"
@@ -93,7 +94,12 @@ class WorkbenchPage:
             self.source_label.set_text(self.last_report.source_label)
             self.source_label.props("color=green-7")
         elif counts["courses"]:
-            self.source_label.set_text("缓存（上次成功）")
+            cached_source = (
+                "真实只读"
+                if self.platform == "changjiang_yuketang" and self.services.settings.yuketang_real
+                else "演示数据"
+            )
+            self.source_label.set_text(f"缓存（{cached_source}）")
             self.source_label.props("color=orange-8")
         else:
             self.source_label.set_text("尚未刷新")
@@ -168,7 +174,7 @@ class WorkbenchPage:
         if value not in PLATFORM_LABELS or value == self.platform:
             return
         self.platform = value
-        self.account_key, self.alias = self.services.accounts[value]
+        self.account_key, self.alias = self.account_keys[value]
         self.services.session.switch(value, self.account_key, self.alias)
         self.last_report = None
         self.selected = None
@@ -197,6 +203,9 @@ class WorkbenchPage:
                 self.alias,
             )
             self.last_report = report
+            if report.account_key:
+                self.account_key = report.account_key
+                self.account_keys[self.platform] = (report.account_key, self.alias)
             self._load()
             self._update_header()
             self._render_body.refresh()

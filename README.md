@@ -23,7 +23,14 @@ cd B:\03_开发项目\自用课程工作台
 
 工作台每次刷新都用 Playwright 启动同一份配置，只读请求课程、课程日志和截止事项，刷新结束后关闭浏览器，不占用窗口。
 
-数据默认在 `%LOCALAPPDATA%\自用课程工作台\data\demo.sqlite3`，日志在 `%LOCALAPPDATA%\自用课程工作台\logs\`。可用 `COURSE_WORKBENCH_DATA_DIR` 指定其他目录；端口用 `COURSE_WORKBENCH_PORT`，只允许回环地址。
+数据目录默认在 `%LOCALAPPDATA%\自用课程工作台\data\`：
+
+- 真实模式：`real.sqlite3`
+- 演示模式：`demo_mock.sqlite3`
+
+两者独立，不共用账号表和数据表。旧版留下的 `demo.sqlite3` 保留原样，不自动迁移，也不在演示模式中读取。日志在 `%LOCALAPPDATA%\自用课程工作台\logs\`。可用 `COURSE_WORKBENCH_DATA_DIR` 指定其他目录；端口用 `COURSE_WORKBENCH_PORT`，只允许回环地址。
+
+账号键不直接存平台用户 ID。刷新时从已登录浏览器读取 `UserID` 与学校字段，生成 `changjiang:<hash>` 形式的稳定键；如果读不到身份，按需要登录处理，不写入缓存。切换到另一账号会生成另一账号键，不覆盖旧账号数据。
 
 ## 测试
 
@@ -31,13 +38,14 @@ cd B:\03_开发项目\自用课程工作台
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-当前结果：22 passed。真实只读同步一次结果：13 门课程/班次、194 个活动、9 项待办；无读取错误。
+当前结果：31 passed。2026-12-03 真实只读复跑：13 门课程/班次、195 个活动、9 项待办，无读取错误。较 2026-12-02 的 194 个活动多 1 条，以平台当时返回为准。
 
 ## P1 范围
 
 - 平台：长江雨课堂（真实只读）、学习通（演示占位）
 - 真实课程清单来自 `GET /v2/api/web/courses/list?identity=2`
 - 活动来自 `GET /v2/api/web/logs/learn/{classroom_id}?actype=-1&page=0&offset=20&sort=-1`
+- 日志分页默认最多读取 50 页；达到上限仍有 `has_more`、分页请求失败或缺少 `has_more` 字段时按部分失败处理，不替换旧缓存
 - 只生成带截止时间的待办；活动/任务状态按接口字段映射
 - 同一课程多班次分别保留，不合并
 - 登录失效时保留上次成功数据，提示重新登录

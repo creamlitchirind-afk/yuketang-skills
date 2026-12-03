@@ -18,6 +18,7 @@ PLATFORM_LABELS = {
 class Settings:
     data_dir: Path
     demo_db: Path
+    real_db: Path
     log_dir: Path
     host: str = "127.0.0.1"
     port: int = 8765
@@ -26,6 +27,10 @@ class Settings:
     yuketang_headless: bool = True
     yuketang_account_key: str = "changjiang:3612"
     yuketang_alias: str = "长江雨课堂账号"
+
+    @property
+    def db_path(self) -> Path:
+        return self.real_db if self.yuketang_real else self.demo_db
 
     @classmethod
     def from_env(cls, data_dir: str | Path | None = None) -> "Settings":
@@ -56,7 +61,8 @@ class Settings:
             yuketang_real = real_value.lower() in {"1", "true", "yes", "on"}
         return cls(
             data_dir=data_dir,
-            demo_db=data_dir / "demo.sqlite3",
+            demo_db=data_dir / "demo_mock.sqlite3",
+            real_db=data_dir / "real.sqlite3",
             log_dir=log_dir,
             host=host,
             port=port,
