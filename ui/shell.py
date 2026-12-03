@@ -22,6 +22,9 @@ class AppServices:
     sync: SyncService
     accounts: dict[str, tuple[str, str]]
 
+    def db_for(self, platform: str) -> Database:
+        return self.sync.db_for(platform)
+
 
 class WorkbenchPage:
     def __init__(self, services: AppServices) -> None:
@@ -72,7 +75,7 @@ class WorkbenchPage:
                 ).classes("text-xs text-grey-7")
 
     def _load(self) -> None:
-        db = self.services.db
+        db = self.services.db_for(self.platform)
         self.account_id = db.account_id(self.platform, self.account_key)
         self.courses = db.list_courses(self.platform, self.account_key) if self.account_id else []
         if self.selected not in {
@@ -85,7 +88,7 @@ class WorkbenchPage:
             )
 
     def _update_header(self) -> None:
-        db = self.services.db
+        db = self.services.db_for(self.platform)
         account_id = db.account_id(self.platform, self.account_key)
         counts = db.counts(account_id)
         last_success = db.last_success_at(account_id)
@@ -110,7 +113,7 @@ class WorkbenchPage:
 
     @ui.refreshable
     def _render_body(self) -> None:
-        db = self.services.db
+        db = self.services.db_for(self.platform)
         counts = db.counts(self.account_id)
         with ui.row().classes("w-full gap-3"):
             for label, value in (

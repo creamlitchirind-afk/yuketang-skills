@@ -5,9 +5,13 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from core.db import Database, course_key
+from core.logger import configure_logger
 from platforms.base import AdapterResult
 from platforms.mock import MockAdapter, MockCourse
+from platforms.registry import AdapterRegistry
 from services.normalize import validate_courses
+from services.session import SessionManager
+from services.sync import SyncService
 from tests.conftest import ACCOUNT, ALIAS, PLATFORM
 
 
@@ -169,6 +173,28 @@ def test_actual_account_key_is_used_instead_of_placeholder(adapters, db, sync):
     assert report.counts == {"courses": 3, "activities": 5, "tasks": 3}
     assert db.account_id(PLATFORM, ACCOUNT) is None
     assert len(db.list_courses(PLATFORM, actual)) == 3
+
+
+def test_mock_platform_writes_only_to_demo_database(settings):
+    real_db = Database(settings.real_db)
+    demo_db = Database(settings.demo_db)
+    real_db.initialize()
+    demo_db.initialize()
+    adapter = MockAdapter(PLATFORM)
+    sync = SyncService(
+        real_db,
+        SessionManager(),
+        AdapterRegistry({PLATFORM: adapter}),
+        configure_logger(settings.log_dir),
+        demo_db=demo_db,
+    )
+    report = sync.refresh(PLATFORM, ACCOUNT, ALIAS)
+    assert report.status == "ok"
+    assert report.counts == {"courses": 3, "activities": 5, "tasks": 3}
+    assert real_db.account_id(PLATFORM, ACCOUNT) is None
+    demo_id = demo_db.account_id(PLATFORM, ACCOUNT)
+    assert demo_id is not None
+    assert demo_db.counts(demo_id) == {"courses": 3, "activities": 5, "tasks": 3}
 
 
 def test_one_course_partition_failure_does_not_block_other_courses(adapters, db, sync):

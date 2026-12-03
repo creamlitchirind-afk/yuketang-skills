@@ -58,13 +58,22 @@ class SyncService:
         session: SessionManager,
         registry: AdapterRegistry,
         logger: logging.Logger,
+        demo_db: Database | None = None,
     ) -> None:
         self.db = db
+        self.demo_db = demo_db or db
         self.session = session
         self.registry = registry
         self.logger = logger
         self._refresh_lock = threading.Lock()
         self._refreshing = False
+
+    def db_for(self, platform: str) -> Database:
+        try:
+            source = getattr(self.registry.get(platform), "data_source", "mock")
+        except ValueError:
+            source = "mock"
+        return self.db if source == "real" else self.demo_db
 
     def refresh(self, platform: str, account_key: str, alias: str) -> SyncReport:
         attempt_at = utcnow()
@@ -81,9 +90,11 @@ class SyncService:
         account_id: int | None = None
         issues: list[SyncIssue] = []
         adapter = None
+        db = self.db
         try:
-            scope = self.session.ensure(platform, account_key, alias)
             adapter = self.registry.get(platform)
+            db = self.db_for(platform)
+            scope = self.session.ensure(platform, account_key, alias)
             session_result = adapter.restore_session(scope)
             if session_result.status == "logged_in" and session_result.account_key:
                 if session_result.account_key != scope.account_key:
@@ -93,7 +104,7 @@ class SyncService:
             if not self._current(scope):
                 return self._stale_report(scope, attempt_at)
             login_status = "logged_in" if session_result.status == "logged_in" else "login_required"
-            account_id = self.db.ensure_account(
+            account_id = db.ensure_account(
                 platform,
                 account_key,
                 alias,
@@ -102,9 +113,9 @@ class SyncService:
                 seen_at=attempt_at,
             )
             if session_result.status != "logged_in":
-                self._record_failure(account_id, "", "courses", "login_required", attempt_at, "login_required")
+                self._record_failure(db, account_id, "", "courses", "login_required", attempt_at, "login_required")
                 log_event(self.logger, "refresh", platform=platform, resource="courses", status="login_required")
-                return self._report(scope, account_id, attempt_at, "login_required", issues, "需要重新登录。")
+                return self._report(db, scope, account_id, attempt_at, "login_required", issues, "需要重新登录。")
 
             courses_result = adapter.list_courses(scope)
             if not self._current(scope):
@@ -113,7 +124,7 @@ class SyncService:
                 courses_result, validate_courses, "courses"
             )
             if courses_ok is None:
-                self._record_failure(account_id, "", "courses", courses_result.status, attempt_at, courses_error)
+                self._record_failure(db, account_id, "", "courses", courses_result.status, attempt_at, courses_error)
                 issues.append(SyncIssue("courses", "", courses_result.status, courses_error))
                 log_event(
                     self.logger,
@@ -123,21 +134,22 @@ class SyncService:
                     status=courses_result.status,
                     error_code=courses_error,
                 )
-                return self._report(scope, account_id, attempt_at, "failed", issues, "课程清单刷新失败，已保留上次数据。")
+                return self._report(db, scope, account_id, attempt_at, "failed", issues, "课程清单刷新失败，已保留上次数据。")
 
-            self.db.replace_courses(account_id, courses_ok, attempt_at)
-            self._record_success(account_id, "", "courses", attempt_at)
+            db.replace_courses(account_id, courses_ok, attempt_at)
+            self._record_success(db, account_id, "", "courses", attempt_at)
             log_event(self.logger, "refresh", platform=platform, resource="courses", status="ok", count=len(courses_ok))
 
             for course in courses_ok:
                 if not self._current(scope):
                     return self._stale_report(scope, attempt_at)
                 key = course_key(course.remote_course_id, course.class_key)
-                course_id = self.db.course_id(account_id, course.remote_course_id, course.class_key)
+                course_id = db.course_id(account_id, course.remote_course_id, course.class_key)
                 if course_id is None:
                     issues.append(SyncIssue("course", key, "schema_change", "课程行未落库"))
                     continue
                 self._refresh_partition(
+                    db,
                     scope,
                     adapter,
                     account_id,
@@ -152,6 +164,7 @@ class SyncService:
                 if not self._current(scope):
                     return self._stale_report(scope, attempt_at)
                 self._refresh_partition(
+                    db,
                     scope,
                     adapter,
                     account_id,
@@ -168,11 +181,11 @@ class SyncService:
 
             status = "partial" if issues else "ok"
             message = "部分分区刷新失败，已保留上次成功数据。" if issues else "刷新完成。"
-            return self._report(scope, account_id, attempt_at, status, issues, message)
+            return self._report(db, scope, account_id, attempt_at, status, issues, message)
         except Exception as exc:  # 适配器或存储异常都不能把旧数据清掉
             if account_id is None and scope is not None:
                 try:
-                    account_id = self.db.ensure_account(
+                    account_id = db.ensure_account(
                         scope.platform,
                         scope.account_key,
                         scope.alias,
@@ -183,7 +196,7 @@ class SyncService:
                 except Exception:
                     account_id = None
             if account_id is not None:
-                self._record_failure(account_id, "", "courses", "internal_error", attempt_at, type(exc).__name__)
+                self._record_failure(db, account_id, "", "courses", "internal_error", attempt_at, type(exc).__name__)
             log_event(
                 self.logger,
                 "refresh",
@@ -194,7 +207,7 @@ class SyncService:
             )
             if scope is None:
                 scope = Scope(platform=platform, account_key=account_key, generation=-1, alias=alias)
-            return self._report(scope, account_id, attempt_at, "failed", issues, "刷新异常，已保留上次数据。")
+            return self._report(db, scope, account_id, attempt_at, "failed", issues, "刷新异常，已保留上次数据。")
         finally:
             if adapter is not None:
                 try:
@@ -211,6 +224,7 @@ class SyncService:
 
     def _refresh_partition(
         self,
+        db: Database,
         scope: Scope,
         adapter: PlatformAdapter,
         account_id: int,
@@ -226,7 +240,7 @@ class SyncService:
             return
         ok, error_code = self._validate_result(result, validator, resource)
         if ok is None:
-            self._record_failure(account_id, key, resource, result.status, attempt_at, error_code)
+            self._record_failure(db, account_id, key, resource, result.status, attempt_at, error_code)
             issues.append(SyncIssue(resource, key, result.status, error_code))
             log_event(
                 self.logger,
@@ -237,10 +251,10 @@ class SyncService:
             )
             return
         if resource == "activities":
-            self.db.replace_activities(course_id, ok, attempt_at)
+            db.replace_activities(course_id, ok, attempt_at)
         else:
-            self.db.replace_tasks(course_id, ok, attempt_at)
-        self._record_success(account_id, key, resource, attempt_at)
+            db.replace_tasks(course_id, ok, attempt_at)
+        self._record_success(db, account_id, key, resource, attempt_at)
         log_event(self.logger, "refresh", resource=resource, status="ok", count=len(ok))
 
     @staticmethod
@@ -285,6 +299,7 @@ class SyncService:
 
     def _report(
         self,
+        db: Database,
         scope: Scope,
         account_id: int | None,
         attempt_at: str,
@@ -292,8 +307,8 @@ class SyncService:
         issues: list[SyncIssue],
         message: str,
     ) -> SyncReport:
-        counts = self.db.counts(account_id)
-        last_success = self.db.last_success_at(account_id)
+        counts = db.counts(account_id)
+        last_success = db.last_success_at(account_id)
         return SyncReport(
             status=status,
             platform=scope.platform,
@@ -308,12 +323,21 @@ class SyncService:
         )
 
     def _record_failure(
-        self, account_id: int, key: str, resource: str, status: str, attempt_at: str, error_code: str | None
+        self,
+        db: Database,
+        account_id: int,
+        key: str,
+        resource: str,
+        status: str,
+        attempt_at: str,
+        error_code: str | None,
     ) -> None:
-        self.db.record_sync(account_id, key, resource, status, attempt_at, None, error_code)
+        db.record_sync(account_id, key, resource, status, attempt_at, None, error_code)
 
-    def _record_success(self, account_id: int, key: str, resource: str, attempt_at: str) -> None:
-        self.db.record_sync(account_id, key, resource, "ok", attempt_at, attempt_at, None)
+    def _record_success(
+        self, db: Database, account_id: int, key: str, resource: str, attempt_at: str
+    ) -> None:
+        db.record_sync(account_id, key, resource, "ok", attempt_at, attempt_at, None)
 
     def _begin(self) -> bool:
         with self._refresh_lock:

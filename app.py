@@ -27,9 +27,7 @@ def build_adapters(settings: Settings) -> dict:
 
 
 def build_accounts(settings: Settings, db: Database) -> dict[str, tuple[str, str]]:
-    changjiang_key = settings.yuketang_account_key
-    if settings.yuketang_real:
-        changjiang_key = db.latest_account_key("changjiang_yuketang") or changjiang_key
+    changjiang_key = db.latest_account_key("changjiang_yuketang") or settings.yuketang_account_key
     return {
         "changjiang_yuketang": (
             changjiang_key,
@@ -44,9 +42,13 @@ def main() -> None:
     logger = configure_logger(settings.log_dir)
     db = Database(settings.db_path)
     db.initialize()
+    demo_db = db
+    if settings.yuketang_real:
+        demo_db = Database(settings.demo_db)
+        demo_db.initialize()
     session = SessionManager()
     registry = AdapterRegistry(build_adapters(settings))
-    sync = SyncService(db, session, registry, logger)
+    sync = SyncService(db, session, registry, logger, demo_db=demo_db)
     create_page(
         AppServices(
             settings=settings,
