@@ -1,17 +1,28 @@
 # 雨课堂与学习通工具集
 
-本仓库以**技能库（skills）为主体**：把长江雨课堂学生端与学习通网页版的操作知识固化成可被 AI 直接加载的 `SKILL.md` 与 reference。仓库同时附带一个**不调用 AI 的本地课程工作台**，作为日常查看课程、活动与事项的补充层。
+把长江雨课堂、学习通（超星）学生端的重复操作，沉淀成 **AI 可直接加载的技能包**；另附一个不调用 AI 的本地课程工作台。
 
-> **给 AI：首次拉取本仓库，先读 [AI_START_HERE.md](AI_START_HERE.md)。**
->
-> **给人：想直接看课程，进 [`course-workbench/`](course-workbench/README.md)；想让 AI 执行平台任务，读下面的技能表。**
+课程多、待办散、课件要一页页翻、作业题面还做了字体混淆——这个仓库把这些"怎么点、怎么读、怎么核验"固化成 `SKILL.md`，让 AI 按固定流程执行，而不是每次从零摸索。
 
-## 两层结构
+## 30 秒看懂
 
-| 层 | 入口 | 是否调用 AI | 适合什么 |
-|---|---|---|---|
-| 技能层（主体） | `yuketang-web-reverse/`、`yuketang-homework-auto-fill/`、`yuketang-unfinished-watch/`、`xuexitong-capabilities/` | 需要宿主 AI + 浏览器工具 | 查未完成、读课件、取课堂报告、作业填写、学习通只读巡检等 |
-| 工作台（补充） | [`course-workbench/`](course-workbench/README.md) | **不调用 AI**，不需要 API Key | 普通人拉取后直接打开页面，看课程、课堂活动、作业与事项 |
+| 你想做的事 | 用哪个 | 要不要 AI |
+|---|---|---|
+| 看自己有哪些课、哪些作业没交 | [`course-workbench/`](course-workbench/README.md)（本地仪表盘） | 不需要，也不用 API Key |
+| 让 AI 扫一遍未完成、按课程归并汇报 | `yuketang-unfinished-watch/` | 需要宿主 AI + 浏览器 |
+| 让 AI 逐页读课件、取课堂报告题目 | `yuketang-web-reverse/` | 需要宿主 AI + 浏览器 |
+| 让 AI 把主观题答案填进 UEditor | `yuketang-homework-auto-fill/` | 需要，且**只填不提交** |
+| 学习通只读巡检（课程、资料、任务点、成绩） | `xuexitong-capabilities/` | 需要宿主 AI + 浏览器 |
+
+## 适用边界
+
+- 只在**本人账号、本人课程**范围内使用，遵守学校与平台规定。
+- **只读优先、不代提交**：默认只读取与统计；只有你当轮明确点名，才作答并提交。
+- 不存你的数据：账号、Cookie、课程名、班级 ID、成绩、作业原文都不进仓库。
+- 不提供代刷、代考、多账号能力。
+
+> **给 AI：首次拉取先读 [AI_START_HERE.md](AI_START_HERE.md)。**
+> **给人：想直接看课程，进 [`course-workbench/`](course-workbench/README.md)。**
 
 工作台只覆盖“课程 + 活动/事项”这一层，**不替代技能库**。课件逐页阅读、课堂报告取题、测验/考试题面、作业填写、学习通 15 项只读能力等，仍走技能层。
 
