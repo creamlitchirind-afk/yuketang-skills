@@ -10,8 +10,9 @@
 
 ## 0. 先判断这是什么
 
-- 本仓库是**长江雨课堂学生端与学习通网页版的技能与方法库**，不是安装包，也不是一键运行的程序。
+- 本仓库主体是**长江雨课堂学生端与学习通网页版的技能与方法库**，不是安装包，也不是一键替用户完成任务的程序。
 - 它提供页面结构、接口、操作流程、验证方法和已知坑；实际执行需要宿主提供浏览器工具和已登录的对应平台账号。
+- 仓库另带 `course-workbench/`：一个**不调用 AI、不需要 API Key** 的本地课程工作台，只覆盖“课程 + 活动/事项”层，是技能库的补充，不是替代。用户要打开工作台时读 `course-workbench/README.md`；AI 执行平台任务仍走技能文件。
 - 本仓库**不包含**账号、Cookie、Token 或任何人的课程数据。
 - 默认**只读**。只有用户当轮明确点名“完成/提交某项任务”时，才按对应 reference 做写操作。
 - 如果用户要的是雨课堂完整 18 项能力菜单，那属于 `yuketang-capabilities` 能力台；如果用户要的是学习通 16 项菜单，读 `xuexitong-capabilities/capabilities-menu.md`。本仓库负责具体执行细节；没有对应能力台时，按本文件的“最小任务路由”直接做。
@@ -50,6 +51,7 @@ git log -1 --oneline
 | DOM、Vue 组件、选择器 | `references/dom-and-vue.md` | 优先浏览器内 JS + 页面内 fetch，不靠屏幕坐标猜 |
 | 运行环境、远控、PIP、DEVICE_OFFLINE | `references/automation-environment-and-pitfalls.md` | 先排查环境，不要反复重试同一调用 |
 | 全量课程提取、成绩单口径、查重 | `docs/course-extraction.md` | 按文档的分区、类型矩阵和“未批改 ≠ 0 分”顺序读 |
+| 用户要打开本地工作台 / 不调用 AI 看课程 | `course-workbench/README.md` | 工作台是补充层；按其中的 PowerShell 步骤启动，不把工作台代码当技能执行 |
 | 未完成巡检 / 定时汇报 / 课程数归并 | `yuketang-unfinished-watch/SKILL.md` | 先归并「N 门课（M 个班次）」，只报可做项；全无待办改报成绩构成 |
 | 学习通课程/资料/作业/学习记录/积分/AI实践/自测 | `xuexitong-capabilities/SKILL.md` + `xuexitong-capabilities/capabilities-menu.md` | 先扫码登录；跨域 iframe 把 `src` 当顶层 URL 打开；作业无截止时间，未交项只能列出 |
 | 学习通定时巡检 / 增量台账 | `xuexitong-capabilities/track/README.md` | 先设 `XT_WATCH_DIR`；`scan_xt_bu.py` 分段跑，`report_xt.py --final` 汇总 |
@@ -67,6 +69,7 @@ git log -1 --oneline
 - “写主观题 / 填作业答案” → `yuketang-homework-auto-fill/SKILL.md`
 - “查接口 / 页面怎么点 / 报错排查” → API、DOM 或环境 reference
 - “全量提取 / 查重 / 成绩口径” → `docs/course-extraction.md`
+- “打开本地工作台 / 不用 AI 看课程” → `course-workbench/README.md`
 - “学习通课程 / 资料 / 作业 / 学习记录 / 自测 / 错题” → `xuexitong-capabilities/SKILL.md` + 对应脚本
 - “学习通巡检 / 增量对比” → `xuexitong-capabilities/track/README.md`
 
