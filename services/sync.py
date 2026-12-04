@@ -32,6 +32,7 @@ class SyncReport:
     account_key: str
     started_at: str
     finished_at: str
+    generation: int | None = None
     counts: dict[str, int] = field(default_factory=lambda: {"courses": 0, "activities": 0, "tasks": 0})
     last_success_at: str | None = None
     issues: list[SyncIssue] = field(default_factory=list)
@@ -101,6 +102,7 @@ class SyncService:
                 account_key=account_key,
                 started_at=attempt_at,
                 finished_at=utcnow(),
+                generation=expected_generation,
                 message="已有刷新在进行，请稍后再试。",
             )
         scope: Scope | None = None
@@ -322,6 +324,7 @@ class SyncService:
             account_key=scope.account_key,
             started_at=attempt_at,
             finished_at=utcnow(),
+            generation=scope.generation if scope.generation >= 0 else None,
             counts=counts,
             message="刷新结果已过期，未写入任何数据。",
             data_source=self._source(scope),
@@ -351,6 +354,7 @@ class SyncService:
             account_key=scope.account_key,
             started_at=attempt_at,
             finished_at=utcnow(),
+            generation=scope.generation if scope.generation >= 0 else None,
             counts=counts,
             last_success_at=last_success,
             issues=issues,

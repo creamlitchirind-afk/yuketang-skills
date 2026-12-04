@@ -37,6 +37,8 @@ class WorkbenchPage:
         self.selected: tuple[str, str] | None = None
         self.last_report: SyncReport | None = None
         self._refresh_token = 0
+        self.platform_select: ui.select | None = None
+        self._syncing_select = False
 
     def build(self) -> None:
         self.services.session.switch(self.platform, self.account_key, self.alias)
@@ -45,12 +47,17 @@ class WorkbenchPage:
         with ui.header().classes("items-center justify-between bg-blue-900 text-white p-3"):
             with ui.row().classes("items-center gap-4"):
                 ui.label("自用课程工作台").classes("text-h6")
-                ui.select(
-                    options=PLATFORM_LABELS,
-                    value=self.platform,
-                    label="平台",
-                    on_change=self._on_platform_change,
-                ).props("dark outlined dense").classes("w-40")
+                self.platform_select = (
+                    ui.select(
+                        options=PLATFORM_LABELS,
+                        value=self.platform,
+                        label="平台",
+                        on_change=self._on_platform_change,
+                    )
+                    .props("dark outlined dense")
+                    .classes("w-40")
+                )
+                self.platform_select.mark("platform")
                 self.account_label = ui.label("").classes("text-sm")
             with ui.row().classes("items-center gap-3"):
                 self.source_label = ui.badge("尚未刷新").props("color=grey-7")
@@ -174,6 +181,8 @@ class WorkbenchPage:
         self._render_body.refresh()
 
     def _on_platform_change(self, event) -> None:
+        if self._syncing_select:
+            return
         value = event.value
         if value not in PLATFORM_LABELS or value == self.platform:
             return
@@ -198,22 +207,36 @@ class WorkbenchPage:
         )
         ui.notify("已打开专用登录窗口，完成登录后回来点“刷新”。", type="info")
 
+    def _sync_platform_select(self) -> None:
+        select = self.platform_select
+        if select is None or select.value == self.platform:
+            return
+        self._syncing_select = True
+        try:
+            select.set_value(self.platform)
+        finally:
+            self._syncing_select = False
+
     def _accept_report(
         self, report: SyncReport, request_token: int, request_platform: str
     ) -> bool:
         if request_token != self._refresh_token or self.platform != request_platform:
             return False
         active = self.services.session.current()
-        if active and (
-            active.platform != request_platform
-            or (report.account_key and active.account_key != report.account_key)
-        ):
+        if active is None:
+            return False
+        if active.platform != request_platform:
+            return False
+        if report.account_key and active.account_key != report.account_key:
+            return False
+        if report.generation is None or report.generation != active.generation:
             return False
         if report.status == "stale":
             return False
         self.last_report = report
         if report.account_key:
             self.account_key = report.account_key
+            self.alias = active.alias
             self.account_keys[self.platform] = (report.account_key, self.alias)
         self._load()
         self._update_header()
@@ -242,6 +265,7 @@ class WorkbenchPage:
         self.account_key = active.account_key
         self.alias = active.alias
         self.account_keys[self.platform] = (active.account_key, active.alias)
+        self._sync_platform_select()
         self.last_report = None
         self.selected = None
         self._load()
@@ -270,8 +294,16 @@ class WorkbenchPage:
                 if report.status == "stale":
                     if self._align_to_active_session():
                         ui.notify(report.message, type="warning")
-                elif request_token == self._refresh_token and self.platform == request_platform:
-                    ui.notify(report.message, type="warning")
+                    return
+                if report.status == "busy":
+                    if request_token == self._refresh_token and self.platform == request_platform:
+                        ui.notify(report.message, type="warning")
+                    return
+                if request_token != self._refresh_token or self.platform != request_platform:
+                    return
+                if not self._align_to_active_session():
+                    return
+                ui.notify("刷新结果已过期，未回填页面；已保留现有数据。", type="warning")
                 return
             if report.status == "ok":
                 ui.notify(report.message, type="positive")

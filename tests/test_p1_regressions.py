@@ -390,6 +390,7 @@ def test_r3_ui_rejects_report_after_switch_and_round_trip():
         account_key="changjiang:test-a",
         started_at="2026-12-03T00:00:02+00:00",
         finished_at="2026-12-03T00:00:03+00:00",
+        generation=services.session.current().generation,
         counts={"courses": 1, "activities": 1, "tasks": 0},
         data_source="real",
     )
