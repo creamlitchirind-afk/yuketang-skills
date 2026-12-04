@@ -1,66 +1,87 @@
-# 雨课堂（长江雨课堂）与学习通（超星）自动化技能包
+# 雨课堂与学习通工具集
 
-面向长江雨课堂学生端（`changjiang.yuketang.cn`）的三个可复用技能，以及学习通网页版（`chaoxing.com`）的只读能力台，按 `SKILL.md` 规范组织，可被支持该规范的 Agent 直接加载。
+本仓库以**技能库（skills）为主体**：把长江雨课堂学生端与学习通网页版的操作知识固化成可被 AI 直接加载的 `SKILL.md` 与 reference。仓库同时附带一个**不调用 AI 的本地课程工作台**，作为日常查看课程、活动与事项的补充层。
 
 > **给 AI：首次拉取本仓库，先读 [AI_START_HERE.md](AI_START_HERE.md)。**
+>
+> **给人：想直接看课程，进 [`course-workbench/`](course-workbench/README.md)；想让 AI 执行平台任务，读下面的技能表。**
 
-## AI 启动说明
+## 两层结构
 
-如果用户说“拉取 GitHub 上的雨课堂能力库并开始执行”，先读 [`AI_START_HERE.md`](AI_START_HERE.md)。里面有：
+| 层 | 入口 | 是否调用 AI | 适合什么 |
+|---|---|---|---|
+| 技能层（主体） | `yuketang-web-reverse/`、`yuketang-homework-auto-fill/`、`yuketang-unfinished-watch/`、`xuexitong-capabilities/` | 需要宿主 AI + 浏览器工具 | 查未完成、读课件、取课堂报告、作业填写、学习通只读巡检等 |
+| 工作台（补充） | [`course-workbench/`](course-workbench/README.md) | **不调用 AI**，不需要 API Key | 普通人拉取后直接打开页面，看课程、课堂活动、作业与事项 |
 
-- 拉取后的读取顺序（README → AI_START_HERE → SKILL.md → 对应 reference）
-- 任务类型 → reference 的路由表
-- 拉取成功后的首次回复格式
-- 只读默认、提交例外、验证码交接、记录按角色/类型分栏等硬约束
+工作台只覆盖“课程 + 活动/事项”这一层，**不替代技能库**。课件逐页阅读、课堂报告取题、测验/考试题面、作业填写、学习通 15 项只读能力等，仍走技能层。
 
-用户可直接复制：
-
-```text
-拉取 https://github.com/creamlitchirind-afk/yuketang-skills.git，
-读 AI_START_HERE.md，按里面的路由开始执行：
-课程【课程名】，任务【具体任务】，产出【清单/PDF/Markdown/截图】。
-```
-
+## 技能层（主体）
 
 | 技能 | 用途 |
 |---|---|
-| [`yuketang-web-reverse`](yuketang-web-reverse/SKILL.md) | 学生端网页与接口结构拆解：课程清单接口、单门课程未完成扫描、课件逐页阅读推进（PageDown 翻页、每页停留计页、**内嵌选择题作答**）、课堂报告取题、课件打印导出、**客观题选择与提交（作业逐题提交 / PPT 内嵌单选题真实点击法 / 云浏览器下的拖拽翻页与阅读计时）**；含运行环境与故障排查（远控禁切虚拟桌面、PIP 切换失败、DEVICE_OFFLINE 等） |
+| [`yuketang-web-reverse`](yuketang-web-reverse/SKILL.md) | 学生端网页与接口结构拆解：课程清单接口、单门课程未完成扫描、课件逐页阅读推进（PageDown 翻页、每页停留计页、内嵌选择题作答）、课堂报告取题、课件打印导出、客观题选择与提交（作业逐题提交 / PPT 内嵌单选题真实点击法 / 云浏览器下的拖拽翻页与阅读计时）；含运行环境与故障排查 |
 | [`yuketang-homework-auto-fill`](yuketang-homework-auto-fill/SKILL.md) | 主观题作业自动填写：定位 UEditor → 官方 API 写入 → 读回校验 → **不提交**，把纯文本答案交给用户自行提交 |
-| [`yuketang-unfinished-watch`](yuketang-unfinished-watch/SKILL.md) | 未完成待办巡检与汇报：每轮自动发现全部课程、按课程名归并同名班次报「N 门课（M 个班次）」、只读扫描未完成、剔除已超时/已截止/未签到/上课中等不可做项、与基线比对新增、可选 Qmsg 推送，按“分课分节”版式汇报，全无待办时改报成绩构成 |
+| [`yuketang-unfinished-watch`](yuketang-unfinished-watch/SKILL.md) | 未完成待办巡检与汇报：每轮自动发现全部课程、按课程名归并同名班次报「N 门课（M 个班次）」、只读扫描未完成、剔除已超时/已截止/未签到/上课中等不可做项、与基线比对新增、可选 Qmsg 推送 |
 | [`xuexitong-capabilities`](xuexitong-capabilities/SKILL.md) | 学习通（超星）网页版只读能力台：登录检查、课程清单、资料清单与 dataId 下载、章节任务点、作业/考试清单、学习记录与逐次积分、AI实践元数据、自测/非空错题集、PPT→PDF，以及课程/资料/作业/任务点增量巡检；默认不提交、不签到、不改分 |
+
+## 工作台（补充）
+
+`course-workbench/` 是一个单机、单用户、单活跃平台的本地课程工作台：
+
+- **不调用 AI**：启动本地 NiceGUI，用 Playwright + 专用 Edge 配置只读长江雨课堂接口，数据写入本地 SQLite，页面直接展示。
+- **只读**：不签到、不答题、不提交作业、不刷课、不进入考试。
+- **浅色仪表盘**：左侧课程导航与搜索、顶部来源/上次成功状态、KPI 卡片、课程详情、全部事项列表；窄屏可用。
+- **独立运行**：不需要大模型、API Key，也不导入任何 `SKILL.md`。真实长江模式依赖 Windows + Edge + 用户自己的登录态；学习通当前为演示数据。
+
+从仓库根目录启动：
+
+```powershell
+cd course-workbench
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.lock
+.\.venv\Scripts\python.exe app.py
+```
+
+打开 `http://127.0.0.1:8765`。首次使用先运行 `course-workbench\登录雨课堂.bat` 完成登录，再点页面右上角“刷新”。详见 [`course-workbench/README.md`](course-workbench/README.md)。
 
 ## 目录结构
 
-```
+```text
 AI_START_HERE.md                        # 给执行本仓库的 AI 的启动说明
+README.md                               # 本文件
+course-workbench/                       # 补充层：不调用 AI 的本地课程工作台
+├── app.py
+├── core/ · models/ · platforms/ · services/ · ui/ · tools/
+├── tests/
+└── README.md
 yuketang-web-reverse/
 ├── SKILL.md
 └── references/
-    ├── dom-and-vue.md                     # 课程清单页 DOM 与 Vue 组件树
-    ├── student-log-unfinished.md          # 未完成页选择器与数据字段
-    ├── api-and-request.md                 # 接口、请求头、XTBZ、直达链接
-    ├── rpa-tech-notes.md                  # 影刀 web 环境与 execute_javascript
-    ├── print-and-export.md                # 课件打印导出 PDF 全流程
-    ├── courseware-reading-and-report.md   # 课件逐页阅读与课堂报告取题
-    ├── answer-selection-and-submit.md     # 客观题选择与提交（作业 / PPT 内嵌题）
-    ├── chapter-test-sessions.md           # 章节测试连续作答实战（按卷字体解码、逐题提交、风控节奏）
-    ├── ppt-reading-and-inline-quiz-bu.md  # 云浏览器 PPT 阅读计时与内嵌题补完
-    ├── ai-companion-and-open-assignment.md # AI 学伴计分与开放型作业写入
-    └── automation-environment-and-pitfalls.md  # 运行环境与已知故障
+    ├── dom-and-vue.md
+    ├── student-log-unfinished.md
+    ├── api-and-request.md
+    ├── rpa-tech-notes.md
+    ├── print-and-export.md
+    ├── courseware-reading-and-report.md
+    ├── answer-selection-and-submit.md
+    ├── chapter-test-sessions.md
+    ├── ppt-reading-and-inline-quiz-bu.md
+    ├── ai-companion-and-open-assignment.md
+    └── automation-environment-and-pitfalls.md
 yuketang-homework-auto-fill/
 └── SKILL.md
 yuketang-unfinished-watch/
-└── SKILL.md                            # 未完成巡检、归并课程数、基线比对与汇报版式
+└── SKILL.md
 xuexitong-capabilities/
-├── SKILL.md                            # 学习通只读能力台入口
-├── capabilities-menu.md                # 16 项菜单与路由
-├── capabilities-panel.html             # 离线可搜索面板
+├── SKILL.md
+├── capabilities-menu.md
+├── capabilities-panel.html
 ├── references/
-│   ├── chaoxing-web-structure-20261123.md  # 登录、tab、iframe、dataId、各页结构
-│   └── verification-20261123.md        # 脱敏后的能力核验摘要
-├── scripts/                            # 浏览器内只读片段与 PPT→PDF
-├── track/                              # 两段式巡检脚本
-└── data/                               # 运行时数据目录（不入库）
+├── scripts/
+├── track/
+└── data/
+docs/
+└── course-extraction.md
 ```
 
 ## 学习通能力台
@@ -93,11 +114,24 @@ xuexitong-capabilities/
 
 ## 安装
 
-把整个目录复制到 Agent 的 skills 目录即可，例如：
+技能层：把需要的技能目录复制到 Agent 的 skills 目录即可，例如：
 
 ```bash
 cp -r yuketang-web-reverse yuketang-homework-auto-fill yuketang-unfinished-watch xuexitong-capabilities ~/.doubao/agent_mode/workspace/.skills/
 ```
+
+工作台：按上面的 PowerShell 命令在 `course-workbench/` 内创建独立 `.venv`，不影响技能层。
+
+## 测试
+
+工作台测试：
+
+```powershell
+cd course-workbench
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+仓库根目录的 GitHub Actions 会对 `course-workbench/` 执行同一套测试；工作台目录内也保留独立的 workflow 文件，便于单独复制。
 
 ## 许可
 
