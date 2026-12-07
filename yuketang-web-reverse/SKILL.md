@@ -34,6 +34,7 @@ description: 长江雨课堂（changjiang.yuketang.cn）学生端网页与接口
 | 视频学习页 | `/ai-workspace/lms-graph/{cid}/video/{video_id}?node_id=...&is_chapter=1`；`bu` 视口仅 219px 宽，播放按钮必在视口外，**改容器尺寸再真点击**，且 `unload` 类会强制 pause（详见 reference 12） |
 | 归档入口 | 首页 `.headerButtonGroup .text-btn`（文本"我的归档"），归档组件 `archiveDialog-components` |
 | 登录方式 | 登录页 `/web?next=/v2/web/index&type=3`；勾选协议后点「微信快捷登录」文本链接 → 授权卡片绿色按钮，全程网页内完成，无需打开微信/扫码（详见下文「登录机制」） |
+| 账号名核对 | 登录后点右上头像，菜单显示“你好，XXX”；每次任务开始先报账号名，归档、恢复、提交等写操作前复核。只记录账号名，不保存角色、学号、学校 |
 | 运行环境 | 用户用 **UU远程（GameViewer）** 远控本机；远控期间**禁止切 PIP**，只在当前主桌面操作（判据与排查见 [references/automation-environment-and-pitfalls.md](references/automation-environment-and-pitfalls.md)） |
 
 ## 页面与组件总览
