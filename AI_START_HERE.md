@@ -47,6 +47,7 @@ git log -1 --oneline
 | 主观题作业填写 | `yuketang-homework-auto-fill/SKILL.md` | 只写入 UEditor 并读回校验，**不提交**，把纯文本答案交用户自行提交 |
 | 课件打印/导出 PDF | `references/print-and-export.md` | 按打印流程取页图；不要用截图冒充 PDF |
 | 课堂报告取题 | `references/courseware-reading-and-report.md` | 从课堂记录进入，不要直连报告 URL |
+| 核对课堂练习/作业范围、找课件隐藏习题 | `references/classroom-exercises-and-courseware-audit.md` | 五源对照：题库文件、参考答案汇编、课件逐页OCR、`replay-timeline` 的 `problem` 事件、`studentLog` 报告；勿只查 `type=19` 就下“没有课堂练习”的结论 |
 | 接口、请求头、XTBZ、直达链接 | `references/api-and-request.md` | 部分接口需要 XTBZ；不要用 `requests` 替代浏览器会话 |
 | DOM、Vue 组件、选择器 | `references/dom-and-vue.md` | 优先浏览器内 JS + 页面内 fetch，不靠屏幕坐标猜 |
 | 运行环境、远控、PIP、DEVICE_OFFLINE | `references/automation-environment-and-pitfalls.md` | 先排查环境，不要反复重试同一调用 |
